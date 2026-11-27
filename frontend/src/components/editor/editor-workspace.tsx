@@ -72,7 +72,7 @@ import { FX_LANE_HEIGHT, removeFxCue } from "./fx-track";
 import { MUSIC_LANE_HEIGHT } from "./music-track";
 import { editorMessage, editorStatus, Keys, Panel, ToolButton } from "./studio-ui";
 
-const INSPECTOR_TABS: readonly InspectorTab[] = ["captions", "framing", "broll", "audio", "effects", "edits"];
+const INSPECTOR_TABS: readonly InspectorTab[] = ["captions", "overlay", "framing", "broll", "audio", "effects", "edits"];
 const isInspectorTab = (id: string): id is InspectorTab => (INSPECTOR_TABS as readonly string[]).includes(id);
 
 export const SHORTCUTS: [string[], string][] = [
@@ -651,7 +651,7 @@ export function EditorWorkspace({
       <div className="flex flex-1 flex-col gap-2 px-2 lg:min-h-0 lg:flex-row">
         {doc && asset?.status === "ready" ? (
           <>
-            <main className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
+            <main className="sticky top-0 z-20 flex min-w-0 flex-col bg-background/95 pb-1 backdrop-blur-sm lg:static lg:z-auto lg:min-h-0 lg:flex-1 lg:bg-transparent lg:pb-0 lg:backdrop-blur-none">
               <Preview
                 doc={doc}
                 asset={asset}

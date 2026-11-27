@@ -1,0 +1,23 @@
+{
+ "name": "music_video",
+ "preset": "clean",
+ "format": "meme",
+ "ratio": "original",
+ "plan": "gemini",
+ "counts": {
+  "sfx": 0,
+  "stickers": 0,
+  "zooms": 0,
+  "shakes": 0,
+  "flashes": 0,
+  "music": null
+ },
+ "note": "nothing added: the clip already carries its own music",
+ "checks": [
+  {
+   "name": "music video left untouched",
+   "ok": true,
+   "value": "music_video"
+  }
+ ]
+}

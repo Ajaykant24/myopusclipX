@@ -49,6 +49,8 @@ import {
   drawEditorFrame,
   loadEditorFont,
   loadEditorFxResources,
+  hitTestOverlayText,
+  streamPipBox,
   type BRollLayer,
   type EditorFxFrame,
   type EditorFxSession,
@@ -195,7 +197,12 @@ export function Preview({
   ] as [string, BRollFootage][];
   // Dynamic edits: the person matte and reaction GIFs are hidden players synced like B-roll.
   const needsFx = documentNeedsFx(doc);
-  const base: "layout" | "clean" = asset.hasLayout && doc.framing.fit === "auto" && doc.framing.aspect === "vertical" ? "layout" : "clean";
+  const hasLiveStreamFormat =
+    !!doc.framing.streamFormat && doc.framing.streamFormat !== "auto";
+  const base: "layout" | "clean" =
+    !hasLiveStreamFormat && asset.hasLayout && doc.framing.fit === "auto" && doc.framing.aspect === "vertical"
+      ? "layout"
+      : "clean";
   const mapped = useMemo(() => (needsFx ? mappedFx(doc) : []), [doc, needsFx]);
   const matteUrl = asset.matteVersion && (!asset.faceTrack || asset.faceTrack.base === base)
     && mapped.some((cue) => cue.kind === "accent" && cue.variant === "behind")
@@ -232,6 +239,7 @@ export function Preview({
     y: number;
     startX: number;
     startY: number;
+    target: "main" | "cam" | "overlay";
   } | null>(null);
   const size = outputSize(doc, asset.width, asset.height);
   const resolution = usePreviewResolution(pictureRef, size);
@@ -567,7 +575,7 @@ export function Preview({
           <video
             ref={videoRef}
             crossOrigin="anonymous"
-            src={`${endpoint}/media/${asset.hasLayout && doc.framing.fit === "auto" && doc.framing.aspect === "vertical" ? "layout" : "clean"}.mp4`}
+            src={`${endpoint}/media/${base}.mp4`}
             preload="auto"
             playsInline
             className="hidden"
@@ -658,14 +666,47 @@ export function Preview({
             width={resolution.width}
             height={resolution.height}
             aria-label={t("preview.canvas")}
-            className={`block h-full w-full touch-none ${tab === "framing" ? "cursor-move" : "cursor-default"}`}
+            className={`block h-full w-full touch-none ${tab === "framing" || tab === "overlay" ? "cursor-move" : "cursor-default"}`}
             onPointerDown={(e) => {
+              const box = e.currentTarget.getBoundingClientRect();
+              const relX = e.clientX - box.left;
+              const relY = e.clientY - box.top;
+              if (
+                doc.overlayText?.enabled &&
+                hitTestOverlayText(
+                  e.currentTarget,
+                  doc.overlayText,
+                  relX,
+                  relY,
+                  box.width,
+                  box.height,
+                )
+              ) {
+                drag.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  startX: doc.overlayText.x,
+                  startY: doc.overlayText.y,
+                  target: "overlay",
+                };
+                e.currentTarget.setPointerCapture(e.pointerId);
+                return;
+              }
               if (tab !== "framing") return;
+              const sf = doc.framing.streamFormat;
+              let isCam = false;
+              if (sf === "gaming_split") {
+                isCam = relY <= box.height * (doc.framing.splitRatio ?? 0.3);
+              } else if (sf === "gaming_circle" || sf === "gaming_square") {
+                const pip = streamPipBox(doc.framing.camCorner, box.width, box.height);
+                isCam = relX >= pip.x && relX <= pip.x + pip.size && relY >= pip.y && relY <= pip.y + pip.size;
+              }
               drag.current = {
                 x: e.clientX,
                 y: e.clientY,
-                startX: doc.framing.x,
-                startY: doc.framing.y,
+                startX: isCam ? (doc.framing.camX ?? 0.84) : doc.framing.x,
+                startY: isCam ? (doc.framing.camY ?? 0.16) : doc.framing.y,
+                target: isCam ? "cam" : "main",
               };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
@@ -674,33 +715,55 @@ export function Preview({
               const box = e.currentTarget.getBoundingClientRect(),
                 deltaX = e.clientX - drag.current.x,
                 deltaY = e.clientY - drag.current.y;
-                const rect = frameRect(
-                  doc.framing,
-                  asset.width,
-                  asset.height,
-                  box.width,
-                  box.height,
-                );
-                const x = clamp(
-                    drag.current.startX +
-                      (Math.abs(box.width - rect.width) > 1
-                        ? deltaX / (box.width - rect.width)
-                        : 0),
-                    0,
-                    1,
-                  ),
-                  y = clamp(
-                    drag.current.startY +
-                      (Math.abs(box.height - rect.height) > 1
-                        ? deltaY / (box.height - rect.height)
-                        : 0),
-                    0,
-                    1,
-                  );
+              if (drag.current.target === "overlay") {
+                const x = clamp(drag.current.startX + deltaX / Math.max(1, box.width), 0.05, 0.95);
+                const y = clamp(drag.current.startY + deltaY / Math.max(1, box.height), 0.05, 0.95);
                 update(
-                  (d) => ({ ...d, framing: { ...d.framing, x, y } }),
-                  "drag-frame",
+                  (d) =>
+                    d.overlayText
+                      ? { ...d, overlayText: { ...d.overlayText, x, y } }
+                      : d,
+                  "drag-overlay",
                 );
+                return;
+              }
+              if (drag.current.target === "cam") {
+                const sensitivity = 1 / Math.max(80, box.width * 0.55);
+                const camX = clamp(drag.current.startX - deltaX * sensitivity, 0, 1);
+                const camY = clamp(drag.current.startY - deltaY * sensitivity, 0, 1);
+                update(
+                  (d) => ({ ...d, framing: { ...d.framing, camX, camY } }),
+                  "drag-cam",
+                );
+                return;
+              }
+              const rect = frameRect(
+                doc.framing,
+                asset.width,
+                asset.height,
+                box.width,
+                box.height,
+              );
+              const x = clamp(
+                  drag.current.startX +
+                    (Math.abs(box.width - rect.width) > 1
+                      ? deltaX / (box.width - rect.width)
+                      : -deltaX / Math.max(120, box.width * 0.8)),
+                  0,
+                  1,
+                ),
+                y = clamp(
+                  drag.current.startY +
+                    (Math.abs(box.height - rect.height) > 1
+                      ? deltaY / (box.height - rect.height)
+                      : -deltaY / Math.max(120, box.height * 0.8)),
+                  0,
+                  1,
+                );
+              update(
+                (d) => ({ ...d, framing: { ...d.framing, x, y } }),
+                "drag-frame",
+              );
             }}
             onPointerUp={() => {
               drag.current = null;

@@ -1,0 +1,66 @@
+<!-- 
+  MAIN HTML WRAPPER FILE: index.html
+  - Purpose: This is the entry point page loaded by the web browser. 
+  - How it works: It provides a blank layout with a container (<div id="root">), then loads React (main.jsx) which injects the interactive interface.
+  - Editing Tip: You can change the <title> tag text to rename your website tab.
+-->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    
+    <!-- RESPONSIVENESS: Ensures the page scales beautifully on mobile phones and tablets.
+         Pinch-zoom stays enabled (accessibility); inputs use >=16px font to prevent iOS auto-zoom. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!-- PWA: installable "Add to Home Screen" app that opens fullscreen like a native app. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0a0807" />
+    <!-- THEME (R147): choose light / dark BEFORE the first paint (same logic as theme.js), so there is no flash of the wrong colours. -->
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('mc_theme');
+          var light = mode === 'light' || (mode !== 'dark' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+          var theme = light ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', light ? '#fbf6ef' : '#0a0807');
+        } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+      })();
+    </script>
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Meme Clipper" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+
+    <!-- FONTS: Inter + Material Symbols are self-hosted (bundled by Vite) — no Google Fonts requests. -->
+
+    <!-- BROWSER TAB TITLE: The name that appears at the top of your web browser's tab. -->
+    <title>Meme Clipper</title>
+
+    <!-- FIRST PAINT: a dark page with a small spinner until the app has started (never a white screen). React replaces it. -->
+    <style>
+      html, body { margin: 0; background: #0a0807; color-scheme: dark; }
+      html[data-theme="light"], html[data-theme="light"] body { background: #fbf6ef; color-scheme: light; }
+      #boot { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; }
+      #boot i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 246, 236, 0.14); border-top-color: #ff5a1f; animation: boot-spin 0.8s linear infinite; }
+      html[data-theme="light"] #boot i { border-color: rgba(27, 19, 13, 0.14); border-top-color: #e04a10; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <!-- 
+      INJECTION PORT: The entire React application is mounted inside this blank "root" box.
+      - Never delete this element, or the screen will go blank.
+    -->
+    <div id="root"><div id="boot" role="status" aria-label="Loading"><i></i></div></div>
+    
+    <!-- JAVASCRIPT LOADER: Tells the browser to run main.jsx, which builds the React app inside the root div. -->
+    <script type="module" src="/main.jsx"></script>
+  </body>
+</html>

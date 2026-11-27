@@ -109,6 +109,28 @@ or more show the whole frame over a blurred fill (the regular "fit"), switched i
 each switch is moved onto the exact frame by decoding the seconds around it at 30 fps. If the detected layout
 holds for less than 70% of the clip, the clip is not treated as gameplay.
 
+## Stream formats chosen by the user (Split / Circle / Square)
+
+The output formats `gaming_split`, `gaming_circle` and `gaming_square` (create screen and the studio's
+"Stream & clip format") run this module even with `GAMING_LAYOUT=off`, with `cam_style` `split`, `circle` or
+`square`. The conventions follow what streamer clip editors ship: a facecam panel of about 1080 x 520-680 over
+the gameplay (split), or a small round or square webcam over full-screen gameplay (PiP).
+
+- **PiP.** A 280 px circle (white 4 px ring, soft edge, one `geq` pass) or square (white border), cropped to the
+  streamer's head and shoulders (about 2.6 face heights) rather than the whole camera height, so the face is not
+  tiny. It goes in the top corner on the side the camera came from; when HUD cut-outs hold both top corners it
+  slides down below them (at most to 42 % of the height). The gameplay crop slides off the source camera so it is
+  not shown twice. The hook title sits just under the PiP (`hook_center_y`), and HUD cut-outs under the title wait
+  until it has gone, as on the split layout.
+- **Webcam without a border.** When the analysis finds no camera rectangle but the user chose a stream format, the
+  steadiest face (seen in 40 % of samples or more) in a corner of the screen gets a 16:9 box: 3.6 face widths and
+  at least 2.2 face heights, 20-36 % of the screen width, moved flush onto any screen edge within 4 % of it, since
+  webcam sources sit in corners.
+- **Facecam corner picked in the studio** (`facecam_preset`): the detected camera rectangle when it is in that
+  quarter of the screen (exact border); else a box around the steadiest face in that quarter, flush with the
+  corner; else a 16:9 box of 28 % of the width in the corner. HUD elements inside the chosen camera are not cut
+  out as game HUD.
+
 ## Report
 
 `describe_vertical_layout` returns kind `gaming`, mode `complex`, one self-contained `filter_complex` ending in

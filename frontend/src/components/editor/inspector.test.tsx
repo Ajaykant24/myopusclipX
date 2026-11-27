@@ -41,7 +41,8 @@ beforeEach(() => {
 it("hides the Edits tab from users who can't use dynamic edits on a draft without them", () => {
   editStyles = EDIT_STYLES_UNAVAILABLE;
   setup();
-  expect(screen.getAllByRole("tab")).toHaveLength(5);
+  expect(screen.getAllByRole("tab")).toHaveLength(6);
+  expect(screen.getByRole("tab", { name: "Overlay" })).toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "Edits" })).toBeNull();
   expect(screen.queryByText("Animated")).toBeNull();
 });

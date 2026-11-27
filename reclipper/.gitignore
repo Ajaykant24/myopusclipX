@@ -1,0 +1,6 @@
+node_modules/
+backend/.env
+backend/data/
+backend/clips/
+backend/repurpose_outputs/
+frontend/dist/

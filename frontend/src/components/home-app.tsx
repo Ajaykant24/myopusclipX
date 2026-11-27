@@ -1821,6 +1821,12 @@ function FramingGlyph({ kind }: { kind: OutputFormat }) {
         <span className="flex h-9 w-5 items-center rounded-[3px] border-2 border-foreground/70"><span className="h-3 w-full bg-foreground/30" /></span>
       ) : kind === "vertical_split" ? (
         <span className="flex h-9 w-5 flex-col gap-0.5 rounded-[3px] border-2 border-foreground/70 p-0.5"><span className="flex-1 rounded-[1px] bg-foreground/30" /><span className="flex-1 rounded-[1px] bg-foreground/30" /></span>
+      ) : kind === "gaming_split" ? (
+        <span className="flex h-9 w-5 flex-col gap-0.5 rounded-[3px] border-2 border-foreground/70 p-0.5"><span className="h-2.5 rounded-[1px] bg-brand/80" /><span className="flex-1 rounded-[1px] bg-foreground/30" /></span>
+      ) : kind === "gaming_circle" ? (
+        <span className="relative flex h-9 w-5 rounded-[3px] border-2 border-foreground/70 bg-foreground/15"><span className="absolute right-0.5 top-0.5 size-2 rounded-full bg-brand ring-1 ring-white" /></span>
+      ) : kind === "gaming_square" ? (
+        <span className="relative flex h-9 w-5 rounded-[3px] border-2 border-foreground/70 bg-foreground/15"><span className="absolute right-0.5 top-0.5 size-2 rounded-[2px] bg-brand ring-1 ring-white" /></span>
       ) : (
         <span className="relative flex h-9 w-5 items-center justify-center rounded-[3px] border-2 border-foreground/70">
           <span className={cn("size-2 rounded-full bg-brand", kind === "vertical_pan" && "motion-safe:animate-[pulse_1.4s_ease-in-out_infinite]")} />

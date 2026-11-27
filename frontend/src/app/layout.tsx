@@ -13,7 +13,7 @@ import { PostHogIdentity } from "@/components/posthog-identity";
 import { ThemeProvider } from "@/components/theme-provider";
 import { QueryProvider } from "@/components/query-provider";
 import { intlLocale } from "@/i18n/config";
-import { APP_STORE_ID, COMPANY_NAME, getSiteUrl } from "@/lib/site";
+import { APP_STORE_ID, COMPANY_NAME, SITE_NAME, getSiteUrl } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -48,13 +48,13 @@ export async function generateMetadata(): Promise<Metadata> {
   },
   description: t("description"),
   metadataBase: new URL(getSiteUrl()),
-  applicationName: "SupoClip",
-  authors: [{ name: "SupoClip Team", url: getSiteUrl() }],
-  creator: "SupoClip Team",
+  applicationName: SITE_NAME,
+  authors: [{ name: `${SITE_NAME} Team`, url: getSiteUrl() }],
+  creator: `${SITE_NAME} Team`,
   publisher: COMPANY_NAME,
   category: t("category"),
   icons: {
-    icon: "/icon.png",
+    icon: "/icon.svg",
   },
   itunes: {
     appId: APP_STORE_ID,
@@ -62,7 +62,7 @@ export async function generateMetadata(): Promise<Metadata> {
   openGraph: {
     title: t("title"),
     description: t("openGraphDescription"),
-    siteName: "SupoClip",
+    siteName: SITE_NAME,
     type: "website",
   },
   twitter: {

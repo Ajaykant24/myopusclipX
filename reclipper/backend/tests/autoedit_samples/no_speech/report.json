@@ -1,0 +1,53 @@
+{
+ "name": "no_speech",
+ "preset": "hype",
+ "format": "meme",
+ "ratio": "original",
+ "plan": "rules",
+ "counts": {
+  "sfx": 0,
+  "stickers": 0,
+  "zooms": 0,
+  "shakes": 0,
+  "flashes": 0,
+  "music": "hype_02"
+ },
+ "seconds": {
+  "before": 0,
+  "after": 0,
+  "extra": 0,
+  "per30sClip": 0
+ },
+ "sizeMB": 24,
+ "checks": [
+  {
+   "name": "sfx density and spacing",
+   "ok": true,
+   "value": {
+    "momentsPer10s": 0,
+    "allowed": 3.7,
+    "tooClose": 0
+   }
+  },
+  {
+   "name": "stickers: safe area, no text / subtitle / face overlap, one at a time",
+   "ok": true,
+   "value": []
+  },
+  {
+   "name": "final loudness -14 LUFS ±1",
+   "ok": true,
+   "value": -14.2
+  },
+  {
+   "name": "true peak <= -1 dBTP",
+   "ok": true,
+   "value": -1
+  },
+  {
+   "name": "music 10 dB below the voice (±1.5, before ducking)",
+   "ok": true,
+   "value": 10.3
+  }
+ ]
+}

@@ -1,3 +1,13 @@
+# Memeclipper
+
+Memeclipper is a customized, self-hosted AI-powered video clipping tool. Give it a long video — a podcast, a talk, a stream VOD — and it finds the most viral-worthy moments, scores them, and renders them as vertical 9:16 clips with face-centered cropping, word-synced subtitles, hook titles, and optional B-roll.
+
+> Based on SupoClip (modified fork). [Original repository](https://github.com/FujiwaraChoki/supoclip) · [Official website](https://www.supoclip.com/)
+
+Licensed under the [SupoClip Noncommercial Source License](LICENSE). Self-hosting is free for noncommercial use and for individual creators on their own channels; commercial business use or hosted services for others require written permission from Shiori LLC.
+
+---
+
 <p align="center">
   <a href="https://www.supoclip.com">
     <img src="assets/banner.jpg" alt="SupoClip dashboard with video input, caption controls, and recent clips" width="100%" />

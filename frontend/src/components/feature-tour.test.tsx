@@ -66,7 +66,6 @@ describe("FeatureTourHost", () => {
     const pages: Record<string, React.ReactNode> = {
       "/": <form data-tour="composer"><div data-tour="composer-source">source</div><button data-tour="composer-settings">settings</button></form>,
       "/list": <><div data-tour="library-header">library</div><div data-tour="library-content">clips</div></>,
-      "/settings/api-keys": <section data-tour="assistant-connect">assistants</section>,
       "/settings": <section data-tour="settings-captions">captions</section>,
     };
     const ui = (path: string) => (
@@ -77,18 +76,18 @@ describe("FeatureTourHost", () => {
       </div>
     );
     const view = render(ui("/"));
-    await screen.findByText("Welcome to SupoClip", undefined, { timeout: 2500 });
+    await screen.findByText("Welcome to Memeclipper", undefined, { timeout: 2500 });
     expect(screen.getByText("Welcome")).toBeTruthy();
     expect(document.querySelector("video")).toBeTruthy();
     expect(posted).toEqual(["welcome"]);
     fireEvent.click(screen.getByText("Show me 👀"));
     // No workflow picker, Social, Analytics or plan here: those are passed over, the last three without a visit.
-    for (const title of ["Start with a video", "Set the look once", "Library", "Your clips, ranked", "Clip from your AI assistant", "Your caption style"]) {
+    for (const title of ["Start with a video", "Set the look once", "Library", "Your clips, ranked", "Your caption style"]) {
       expect(await screen.findByText(title, undefined, { timeout: 2500 })).toBeTruthy();
       fireEvent.click(screen.getByText("Next"));
     }
     expect(await screen.findByText("You’re ready", undefined, { timeout: 2500 })).toBeTruthy();
-    expect(visited).toEqual(["/list", "/settings/api-keys", "/settings", "/"]);
+    expect(visited).toEqual(["/list", "/settings", "/"]);
     // Back goes to the page before.
     fireEvent.click(screen.getByText("Back"));
     expect(await screen.findByText("Your caption style", undefined, { timeout: 2500 })).toBeTruthy();
@@ -96,13 +95,13 @@ describe("FeatureTourHost", () => {
     fireEvent.click(screen.getByText("Next"));
     await screen.findByText("You’re ready", undefined, { timeout: 2500 });
     fireEvent.click(screen.getByText("Done"));
-    await waitFor(() => expect(endings).toEqual(["welcome:completed:7"]));
+    await waitFor(() => expect(endings).toEqual(["welcome:completed:6"]));
   }, 20000);
 
   it("ends the tour when the user goes to another page themselves", async () => {
     account = { createdAt: "2030-01-01T00:00:00Z", seen: [] };
     const view = render(<><div data-tour="composer"><div data-tour="composer-source">source</div></div><FeatureTourHost enabled canStart pathname="/" navigate={() => {}} /></>);
-    await screen.findByText("Welcome to SupoClip", undefined, { timeout: 2500 });
+    await screen.findByText("Welcome to Memeclipper", undefined, { timeout: 2500 });
     fireEvent.click(screen.getByText("Show me 👀"));
     await screen.findByText("Start with a video");
     view.rerender(<><div data-tour="composer"><div data-tour="composer-source">source</div></div><FeatureTourHost enabled canStart pathname="/list" navigate={() => {}} /></>);

@@ -1,0 +1,94 @@
+{
+ "version": 1,
+ "clip": {
+  "duration": 24,
+  "fps": 30,
+  "format": "9:16"
+ },
+ "preset": "hype",
+ "intensity": 0.8,
+ "seed": 21,
+ "mood": "hype",
+ "source": "rules",
+ "music": {
+  "track_id": "hype_02",
+  "start": 0,
+  "gain_db": -10,
+  "duck": true,
+  "fade_in": 0.3,
+  "fade_out": 1
+ },
+ "sfx": [
+  {
+   "t": 2.4,
+   "id": "impact_heavy_02",
+   "gain_db": 0,
+   "anchor": "peak:1"
+  },
+  {
+   "t": 6.85,
+   "id": "owner_041",
+   "gain_db": 0,
+   "anchor": "peak:2"
+  },
+  {
+   "t": 23.55,
+   "id": "impact_heavy_04",
+   "gain_db": 0,
+   "anchor": "peak:8"
+  }
+ ],
+ "stickers": [
+  {
+   "t": 2.4,
+   "dur": 1.1,
+   "id": "emoji_fire",
+   "x": 0.19,
+   "y": 0.41,
+   "scale": 0.22,
+   "anim": "pop",
+   "anchor": "peak:1",
+   "auto": true
+  },
+  {
+   "t": 6.85,
+   "dur": 1.1,
+   "id": "emoji_fire",
+   "x": 0.81,
+   "y": 0.41,
+   "scale": 0.22,
+   "anim": "pop",
+   "anchor": "peak:2",
+   "auto": true
+  }
+ ],
+ "zooms": [
+  {
+   "t": 2.4,
+   "to": 1.11,
+   "in": 0.12,
+   "hold": 0.25,
+   "out": 0.4
+  },
+  {
+   "t": 6.85,
+   "to": 1.11,
+   "in": 0.12,
+   "hold": 0.25,
+   "out": 0.4
+  }
+ ],
+ "shakes": [
+  {
+   "t": 2.4,
+   "amp": 10,
+   "dur": 0.3
+  },
+  {
+   "t": 23.55,
+   "amp": 10,
+   "dur": 0.3
+  }
+ ],
+ "flashes": []
+}

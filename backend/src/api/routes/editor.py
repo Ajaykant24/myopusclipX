@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...analytics import capture_clip_export
+from ...config import get_config
 from ...database import get_db
 from ...editor_document import EditDocument, RevisionConflict, document_fx_on, turns_fx_on
 from ...feature_flags import DYNAMIC_EDITS, client_platform, is_enabled as feature_enabled
@@ -197,6 +198,21 @@ async def get_editor(
             include_fx=await _fx_flag(db, request, task["user_id"]), keep=kept_looks
         )
         from ...services.ai_edit_service import ai_editing_configured
+        from ...services.editor_service import editor_dir
+
+        directory = editor_dir(get_config().temp_dir, task_id, clip_id, clip["filename"])
+        layout_meta_path = directory / "layout.json"
+        if layout_meta_path.is_file():
+            try:
+                layout_meta = json.loads(layout_meta_path.read_text(encoding="utf-8"))
+                state["outputFormat"] = layout_meta.get("outputFormat") or state.get("outputFormat")
+                state["facecamPreset"] = layout_meta.get("facecamPreset") or "auto"
+                state["hasLayout"] = (directory / "layout.mp4").is_file()
+                mv_path = directory / ".media-version"
+                if mv_path.is_file():
+                    state["mediaVersion"] = mv_path.read_text(encoding="utf-8").strip() or state.get("mediaVersion")
+            except (OSError, ValueError):
+                pass
 
         state["aiEditing"] = ai_editing_configured()
         if state["aiEditing"]:
@@ -209,6 +225,11 @@ async def get_editor(
         incomplete = await run_in_thread(_incomplete_source, clip, state)
         if incomplete:
             state["sourceIncomplete"] = incomplete
+        from ...services.editor_service import load_cached_stream_regions
+
+        cached_regions = await run_in_thread(load_cached_stream_regions, session.directory)
+        if cached_regions is not None:
+            state["streamRegions"] = cached_regions
     state["basis"] = clip["filename"]
     await reap_jobs(session.key)
     state["jobs"] = await get_store().jobs(session.key)
@@ -289,6 +310,34 @@ async def rebuild(
     return {"status": "preparing"}
 
 
+@router.post("/{task_id}/clips/{clip_id}/editor/layout")
+async def update_layout(
+    task_id: str, clip_id: str, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Switch or adjust the clip's composed layout format (e.g. Stream Split/Circle/Square) in the editor."""
+    from ...media.common import VALID_OUTPUT_FORMATS
+    from ...media.gaming_layout import FACECAM_PRESETS
+    from ...services.editor_service import editor_dir, recompose_editor_layout
+    from ...utils.async_helpers import run_in_thread
+
+    payload = await _read_json_object(request)
+    output_format = payload.get("output_format")
+    facecam_preset = payload.get("facecam_preset") or "auto"
+    if not isinstance(output_format, str) or output_format not in VALID_OUTPUT_FORMATS:
+        raise HTTPException(400, "Unsupported output_format")
+    if not isinstance(facecam_preset, str) or facecam_preset not in FACECAM_PRESETS:
+        raise HTTPException(400, "Unsupported facecam_preset")
+
+    clip, session = await context(request, db, task_id, clip_id)
+    await db.close()
+    directory = editor_dir(get_config().temp_dir, task_id, clip_id, clip["filename"])
+    try:
+        result = await run_in_thread(recompose_editor_layout, directory, output_format, facecam_preset)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True, **result}
+
+
 @router.get("/{task_id}/clips/{clip_id}/editor/backup")
 async def draft_backup(
     task_id: str, clip_id: str, request: Request, db: AsyncSession = Depends(get_db)
@@ -308,6 +357,23 @@ async def draft_backup(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.get("/{task_id}/clips/{clip_id}/editor/stream-regions")
+async def stream_regions(
+    task_id: str,
+    clip_id: str,
+    request: Request,
+    force: bool = False,
+    db: AsyncSession = Depends(get_db),
+):
+    _, session = await context(request, db, task_id, clip_id)
+    state = await session.state()
+    if state.get("status") != "ready":
+        raise HTTPException(409, "Editor source is not ready yet")
+    from ...services.editor_service import detect_editor_stream_regions
+
+    return await run_in_thread(detect_editor_stream_regions, session.directory, force)
 
 
 @router.post("/{task_id}/clips/{clip_id}/editor/prepare", status_code=202)
@@ -408,6 +474,12 @@ async def media(
     _, session = await context(request, db, task_id, clip_id)
     if asset not in {"clean.mp4", "layout.mp4", "thumbnails.jpg", "matte.mp4"}:
         raise HTTPException(404, "Preview not ready")
+    if asset == "clean.mp4" and (session.directory / "source_clean.mp4").exists():
+        return FileResponse(
+            session.directory / "source_clean.mp4",
+            media_type="video/mp4",
+            headers={"Cache-Control": "private, no-cache"},
+        )
     redirect = await _stored_media(MediaStorage(), session, asset, asset)
     if redirect is not None:
         return redirect

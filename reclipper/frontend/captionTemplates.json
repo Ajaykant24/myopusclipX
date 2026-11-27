@@ -1,0 +1,727 @@
+{
+ "templates": [
+  {
+   "id": "modern-box",
+   "name": "Modern Box",
+   "description": "White text on a translucent dark box. Highly readable.",
+   "mode": "two",
+   "tags": [
+    "Readable",
+    "Box"
+   ],
+   "source": "Creato.ai original style (re-built on the new engine)",
+   "thumb": "01-modern-box.jpg",
+   "y": 0.74,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "classic-outline",
+   "name": "Classic Outline",
+   "description": "Bold yellow text with a black outline (CapCut style).",
+   "mode": "two",
+   "tags": [
+    "Outline"
+   ],
+   "source": "Creato.ai original style (re-built on the new engine)",
+   "thumb": "02-classic-outline.jpg",
+   "y": 0.67,
+   "size": 0.07,
+   "color": "FFFF00",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "minimal-shadow",
+   "name": "Minimal Shadow",
+   "description": "Pure white text with a soft drop shadow.",
+   "mode": "two",
+   "tags": [
+    "Minimal"
+   ],
+   "source": "Creato.ai original style (re-built on the new engine)",
+   "thumb": "03-minimal-shadow.jpg",
+   "y": 0.72,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "vibrant-cyan",
+   "name": "Vibrant Cyan",
+   "description": "Tech cyan text with a black drop shadow.",
+   "mode": "two",
+   "tags": [
+    "Colour"
+   ],
+   "source": "Creato.ai original style (re-built on the new engine)",
+   "thumb": "04-vibrant-cyan.jpg",
+   "y": 0.72,
+   "size": 0.07,
+   "color": "00FFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "vibrant-yellow-box",
+   "name": "Vibrant Yellow Box",
+   "description": "Black text inside a solid yellow box.",
+   "mode": "two",
+   "tags": [
+    "Box"
+   ],
+   "source": "Creato.ai original style (re-built on the new engine)",
+   "thumb": "05-vibrant-yellow-box.jpg",
+   "y": 0.74,
+   "size": 0.07,
+   "color": "000000",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "vibrant-green",
+   "name": "Vibrant Green",
+   "description": "Neon green text with a black outline and drop shadow.",
+   "mode": "two",
+   "tags": [
+    "Colour",
+    "Outline"
+   ],
+   "source": "Creato.ai original style (re-built on the new engine)",
+   "thumb": "06-vibrant-green.jpg",
+   "y": 0.72,
+   "size": 0.07,
+   "color": "39FF14",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "vibrant-red",
+   "name": "Vibrant Red",
+   "description": "Dramatic red text with a black outline and drop shadow.",
+   "mode": "two",
+   "tags": [
+    "Colour",
+    "Outline"
+   ],
+   "source": "Creato.ai original style (re-built on the new engine)",
+   "thumb": "07-vibrant-red.jpg",
+   "y": 0.72,
+   "size": 0.07,
+   "color": "FF3B30",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "karaoke-pop",
+   "name": "Karaoke Pop",
+   "description": "White caps; the spoken word turns yellow and grows (Hormozi style).",
+   "mode": "three",
+   "tags": [
+    "Viral",
+    "Word highlight"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "08-karaoke-pop.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "FFE600",
+   "activeBox": false
+  },
+  {
+   "id": "comic-bounce",
+   "name": "Comic Bounce",
+   "description": "Comic-book caps; the spoken word turns green, tilts and bounces.",
+   "mode": "two",
+   "tags": [
+    "Fun",
+    "Bounce"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "09-comic-bounce.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "3BFF3B",
+   "activeBox": false
+  },
+  {
+   "id": "one-word",
+   "name": "One Word Punch",
+   "description": "One huge word at a time that pops in; every third word is yellow.",
+   "mode": "word",
+   "tags": [
+    "One word",
+    "Pop"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "10-one-word.jpg",
+   "y": 0.66,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "highlight-box",
+   "name": "Highlight Box",
+   "description": "A purple rounded box jumps to the word being spoken.",
+   "mode": "three",
+   "tags": [
+    "Box highlight"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "11-highlight-box.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "7B2FF7",
+   "activeBox": true
+  },
+  {
+   "id": "neon-glow",
+   "name": "Neon Glow",
+   "description": "Glowing pink caps; the spoken word glows cyan.",
+   "mode": "three",
+   "tags": [
+    "Glow",
+    "Neon"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "12-neon-glow.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "word-reveal",
+   "name": "Word Reveal",
+   "description": "Words appear one by one as they are said.",
+   "mode": "line",
+   "tags": [
+    "Reveal"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "13-word-reveal.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "clean-subtitle",
+   "name": "Clean Subtitle",
+   "description": "Sentence subtitles on a soft box. Good for podcasts and interviews.",
+   "mode": "sentence",
+   "tags": [
+    "Subtitle",
+    "Readable"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "14-clean-subtitle.jpg",
+   "y": 0.8,
+   "size": 0.063,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "emphasis-stack",
+   "name": "Emphasis Stack",
+   "description": "The key word big and yellow; the words around it small.",
+   "mode": "three",
+   "tags": [
+    "Big word"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "15-emphasis-stack.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "jumping-box",
+   "name": "Jumping Box",
+   "description": "Montserrat caps; a green box jumps word to word with black text.",
+   "mode": "three",
+   "tags": [
+    "Viral",
+    "Box highlight"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "16-jumping-box.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "22C55E",
+   "activeBox": true
+  },
+  {
+   "id": "beast-bounce",
+   "name": "Beast Bounce",
+   "description": "Chunky yellow single words, thick outline, hard 3D shadow, tilting.",
+   "mode": "word",
+   "tags": [
+    "One word",
+    "3D shadow"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "17-beast-bounce.jpg",
+   "y": 0.66,
+   "size": 0.07,
+   "color": "FFF200",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "karaoke-fill",
+   "name": "Karaoke Fill",
+   "description": "The whole line is shown; each word fills with yellow as it is sung.",
+   "mode": "line",
+   "tags": [
+    "Full line",
+    "Colour sweep"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "18-karaoke-fill.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "hollow-fill",
+   "name": "Hollow to Solid",
+   "description": "Outlined hollow words that fill in solid as they are spoken.",
+   "mode": "three",
+   "tags": [
+    "Outline",
+    "Fill in"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "19-hollow-fill.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "dim-until-spoken",
+   "name": "Dim Until Spoken",
+   "description": "The full line is visible but dimmed; words light up as they are read.",
+   "mode": "line",
+   "tags": [
+    "Read along",
+    "Minimal"
+   ],
+   "source": "Inspired by pycaps (MIT) - github.com/francozanardi/pycaps",
+   "thumb": "20-dim-until-spoken.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "gradient-pop",
+   "name": "Gradient Pop",
+   "description": "One word at a time in a sunset gradient that pops in.",
+   "mode": "word",
+   "tags": [
+    "One word",
+    "Gradient"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "21-gradient-pop.jpg",
+   "y": 0.66,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "retro-3d",
+   "name": "Retro 3D",
+   "description": "Pink Rubik Mono One with a stacked purple 3D extrusion.",
+   "mode": "word",
+   "tags": [
+    "One word",
+    "3D",
+    "Retro"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "22-retro-3d.jpg",
+   "y": 0.66,
+   "size": 0.07,
+   "color": "FF4FD8",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "motivational",
+   "name": "Motivational",
+   "description": "Tall Bebas Neue caps with wide tracking, one word at a time.",
+   "mode": "word",
+   "tags": [
+    "One word",
+    "Cinematic"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "23-motivational.jpg",
+   "y": 0.62,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "lower-third",
+   "name": "News Lower Third",
+   "description": "Broadcast-style bar with a red accent strip; spoken word in gold.",
+   "mode": "sentence",
+   "tags": [
+    "Bar",
+    "News"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "24-lower-third.jpg",
+   "y": 0.8,
+   "size": 0.062,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "terminal",
+   "name": "Terminal Typewriter",
+   "description": "Green monospace typed out letter by letter with a blinking cursor.",
+   "mode": "sentence",
+   "tags": [
+    "Mono",
+    "Typewriter"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "25-terminal.jpg",
+   "y": 0.68,
+   "size": 0.066,
+   "color": "33FF66",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "marker-highlight",
+   "name": "Marker Highlight",
+   "description": "Hand-written marker words; a yellow highlighter swipes the spoken word.",
+   "mode": "three",
+   "tags": [
+    "Handwritten",
+    "Marker"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "26-marker-highlight.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "111111",
+   "activeBox": false
+  },
+  {
+   "id": "underline-sweep",
+   "name": "Underline Sweep",
+   "description": "Very readable Lexend; an underline sweeps under the spoken word.",
+   "mode": "line",
+   "tags": [
+    "Readable",
+    "Underline"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "27-underline-sweep.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "chat-bubble",
+   "name": "Chat Bubble",
+   "description": "iMessage-style blue bubbles that stack up as the speaker talks.",
+   "mode": "sentence",
+   "tags": [
+    "Bubble",
+    "Fun"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "28-chat-bubble.jpg",
+   "y": 0.74,
+   "size": 0.06,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "fire-glow",
+   "name": "Fire Glow",
+   "description": "Yellow words with a fiery orange glow; each word zooms in, the line slides in.",
+   "mode": "three",
+   "tags": [
+    "Glow",
+    "Explosive"
+   ],
+   "source": "Inspired by pycaps (MIT) - github.com/francozanardi/pycaps",
+   "thumb": "29-fire-glow.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFDD00",
+   "activeColor": "FFFFFF",
+   "activeBox": false
+  },
+  {
+   "id": "line-focus",
+   "name": "Line Focus",
+   "description": "Two-line cards; a blue bar sits behind the line being spoken.",
+   "mode": "sentence",
+   "tags": [
+    "Two lines",
+    "Bar"
+   ],
+   "source": "Inspired by pycaps (MIT) - github.com/francozanardi/pycaps",
+   "thumb": "30-line-focus.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "vhs-glitch",
+   "name": "VHS Glitch",
+   "description": "Pixel VT323 with a red/cyan colour split; the spoken word in yellow.",
+   "mode": "three",
+   "tags": [
+    "Retro",
+    "Pixel"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "31-vhs-glitch.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "FFE600",
+   "activeBox": false
+  },
+  {
+   "id": "soft-bloom",
+   "name": "Soft Bloom",
+   "description": "Rounded lowercase words rise out of a blur with a soft white bloom.",
+   "mode": "line",
+   "tags": [
+    "Aesthetic",
+    "Glow"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "32-soft-bloom.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "serif-accent",
+   "name": "Serif Accent",
+   "description": "Clean bold words with the key word in a large gold italic serif.",
+   "mode": "three",
+   "tags": [
+    "Aesthetic",
+    "Serif"
+   ],
+   "source": "Inspired by CaptionsEasy (MIT) - npmjs.com/package/captionseasy",
+   "thumb": "33-serif-accent.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "keyword-flash",
+   "name": "Keyword Flash",
+   "description": "White caps; numbers and strong words (never, secret, million...) flash yellow by themselves.",
+   "mode": "three",
+   "tags": [
+    "Viral",
+    "Auto emphasis"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "34-keyword-flash.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  },
+  {
+   "id": "lemon-box",
+   "name": "Lemon Box",
+   "description": "White caps; the spoken word turns black inside a yellow box.",
+   "mode": "three",
+   "tags": [
+    "Box highlight",
+    "Yellow"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "35-lemon-box.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "FACC15",
+   "activeBox": true
+  },
+  {
+   "id": "retro-pop",
+   "name": "Retro Pop",
+   "description": "Cream caps with a deep purple outline; the spoken word turns pink.",
+   "mode": "three",
+   "tags": [
+    "Retro",
+    "Colour"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "36-retro-pop.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FDE68A",
+   "activeColor": "F472B6",
+   "activeBox": false
+  },
+  {
+   "id": "ember-caps",
+   "name": "Ember Caps",
+   "description": "Cream caps with a brown outline; the spoken word glows ember orange.",
+   "mode": "three",
+   "tags": [
+    "Warm",
+    "Colour"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "37-ember-caps.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFF7ED",
+   "activeColor": "FB923C",
+   "activeBox": false
+  },
+  {
+   "id": "whisper-subtle",
+   "name": "Whisper Subtle",
+   "description": "Small soft grey sentence subtitles low on the screen; the spoken word turns ice blue.",
+   "mode": "line",
+   "tags": [
+    "Subtle",
+    "Readable"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "38-whisper-subtle.jpg",
+   "y": 0.82,
+   "size": 0.05,
+   "color": "E4E4E7",
+   "activeColor": "A5F3FC",
+   "activeBox": false
+  },
+  {
+   "id": "hot-pink-pulse",
+   "name": "Hot Pink Pulse",
+   "description": "White bold words; the spoken word pulses hot pink.",
+   "mode": "three",
+   "tags": [
+    "Social",
+    "Colour"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "39-hot-pink-pulse.jpg",
+   "y": 0.68,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": "FE2C55",
+   "activeBox": false
+  },
+  {
+   "id": "dark-pill-keywords",
+   "name": "Dark Pill Keywords",
+   "description": "White text on a dark pill; numbers and strong words are coloured gold.",
+   "mode": "two",
+   "tags": [
+    "Readable",
+    "Auto emphasis"
+   ],
+   "source": "Creato.ai new template",
+   "thumb": "40-dark-pill-keywords.jpg",
+   "y": 0.7,
+   "size": 0.07,
+   "color": "FFFFFF",
+   "activeColor": null,
+   "activeBox": false
+  }
+ ],
+ "modes": [
+  "word",
+  "two",
+  "three",
+  "line",
+  "sentence"
+ ],
+ "fonts": [
+  "Anton-Regular.ttf",
+  "ArchivoBlack-Regular.ttf",
+  "Bangers-Regular.ttf",
+  "BebasNeue-Regular.ttf",
+  "DejaVuSans-Bold.ttf",
+  "Inter-Bold.ttf",
+  "Inter-ExtraBold.ttf",
+  "JetBrainsMono-Bold.ttf",
+  "Lexend-Bold.ttf",
+  "LuckiestGuy-Regular.ttf",
+  "Montserrat-Black.ttf",
+  "Montserrat-ExtraBold.ttf",
+  "Nunito-ExtraBold.ttf",
+  "PermanentMarker-Regular.ttf",
+  "PlayfairDisplay-ExtraBoldItalic.ttf",
+  "Poppins-ExtraBold.ttf",
+  "Poppins-SemiBold.ttf",
+  "RubikMonoOne-Regular.ttf",
+  "VT323-Regular.ttf"
+ ],
+ "fontFamilies": {
+  "Montserrat Black": "Montserrat-Black.ttf",
+  "Montserrat ExtraBold": "Montserrat-ExtraBold.ttf",
+  "Anton": "Anton-Regular.ttf",
+  "Bangers": "Bangers-Regular.ttf",
+  "Poppins SemiBold": "Poppins-SemiBold.ttf",
+  "Poppins ExtraBold": "Poppins-ExtraBold.ttf",
+  "Luckiest Guy": "LuckiestGuy-Regular.ttf",
+  "Archivo Black": "ArchivoBlack-Regular.ttf",
+  "Rubik Mono One": "RubikMonoOne-Regular.ttf",
+  "Bebas Neue": "BebasNeue-Regular.ttf",
+  "Permanent Marker": "PermanentMarker-Regular.ttf",
+  "Lexend": "Lexend-Bold.ttf",
+  "Nunito ExtraBold": "Nunito-ExtraBold.ttf",
+  "Playfair Display ExtraBold": "PlayfairDisplay-ExtraBoldItalic.ttf",
+  "VT323": "VT323-Regular.ttf",
+  "JetBrains Mono": "JetBrainsMono-Bold.ttf",
+  "Inter": "Inter-Bold.ttf",
+  "Inter ExtraBold": "Inter-ExtraBold.ttf",
+  "DejaVu Sans": "DejaVuSans-Bold.ttf"
+ }
+}

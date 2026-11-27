@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "clip": {
+  "duration": 14.31,
+  "fps": 30,
+  "format": "9:16"
+ },
+ "preset": "story",
+ "intensity": 0.8,
+ "seed": 21,
+ "mood": "story",
+ "source": "rules",
+ "music": {
+  "track_id": "mystery_03",
+  "start": 0,
+  "gain_db": -6,
+  "duck": true,
+  "fade_in": 0.3,
+  "fade_out": 1
+ },
+ "sfx": [
+  {
+   "t": 8.351,
+   "id": "impact_light_02",
+   "gain_db": 0,
+   "anchor": "peak:0"
+  },
+  {
+   "t": 10.791,
+   "id": "owner_041",
+   "gain_db": 0,
+   "anchor": "peak:2"
+  }
+ ],
+ "stickers": [
+  {
+   "t": 8.351,
+   "dur": 1.1,
+   "id": "emoji_mind_blown",
+   "x": 0.19,
+   "y": 0.41,
+   "scale": 0.22,
+   "anim": "pop",
+   "anchor": "peak:0",
+   "auto": true
+  }
+ ],
+ "zooms": [
+  {
+   "t": 8.351,
+   "to": 1.055,
+   "in": 0.12,
+   "hold": 0.25,
+   "out": 0.4
+  }
+ ],
+ "shakes": [],
+ "flashes": []
+}

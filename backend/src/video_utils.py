@@ -10,7 +10,9 @@ from .media.common import (
     Optional,
     Path,
     Tuple,
+    GAMING_OUTPUT_FORMATS,
     VALID_OUTPUT_FORMATS,
+    VERTICAL_PLAN_FORMATS,
     find_font_path,
     get_template,
     logger,
@@ -435,7 +437,8 @@ def create_optimized_clip(
             vertical_plan = None
             caption_y = None
             plan_report: Dict[str, Any] = {}
-            if reframe_format == "vertical":
+            if reframe_format in VERTICAL_PLAN_FORMATS:
+                cam_style = reframe_format.removeprefix("gaming_") if reframe_format in GAMING_OUTPUT_FORMATS else None
                 if get_config().speaker_framing:
                     try:
                         speaker_turns, speaker_words = build_clip_speaker_turns(
@@ -449,6 +452,7 @@ def create_optimized_clip(
                         report=plan_report,
                         # FX path: never Ken Burns; fx-core draws an editable push instead (one zoom source).
                         **({"allow_kenburns": False} if fx else {}),
+                        **({"cam_style": cam_style} if cam_style is not None else {}),
                     )
                     vertical_plan = (video_filter, mode)
                 except Exception as exc:
@@ -516,6 +520,7 @@ def create_optimized_clip(
             ) -> Optional[Path]:
                 if not (include_captions or hook or point_labels):
                     return None
+                use_box_overlay = bool(hook and hook.strip() and reframe_format in GAMING_OUTPUT_FORMATS)
                 built = build_assemblyai_ass_subtitles(
                     video_path,
                     start_time,
@@ -528,7 +533,7 @@ def create_optimized_clip(
                     font_color,
                     caption_template,
                     effective_keep_ranges,
-                    hook_title=hook,
+                    hook_title=None if use_box_overlay else hook,
                     include_captions=include_captions,
                     position_y_override=position_y,
                     avoid_band=source_caption_band,
@@ -555,6 +560,45 @@ def create_optimized_clip(
                     # A Dynamic edits clip rendered without the drawing stage: heavy outlined type, no boxes.
                     **({"hook_heavy": True} if fx is not None else {}),
                 )
+                if use_box_overlay and hook:
+                    from .editor_document import OverlayText, _append_overlay_text_ass
+
+                    if not built:
+                        ass_path.write_text(
+                            f"[Script Info]\nScriptType: v4.00+\nPlayResX: {target_width}\nPlayResY: {target_height}\n\n"
+                            "[V4+ Styles]\n"
+                            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+                            "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+                            "Alignment, MarginL, MarginR, MarginV, Encoding\n\n"
+                            "[Events]\n"
+                            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+                            encoding="utf-8",
+                        )
+                    overlay_font = (
+                        font_family
+                        if font_family in ("TikTokSans-Regular", "TikTokSans-Bold", "Poppins-ExtraBold", "THEBOLDFONT")
+                        else "Poppins-ExtraBold"
+                    )
+                    clip_dur = max(1.0, sum(max(0.0, e - s) for s, e in effective_keep_ranges))
+                    _append_overlay_text_ass(
+                        ass_path,
+                        OverlayText(
+                            enabled=True,
+                            text=hook.strip()[:240],
+                            font=overlay_font,
+                            size=61,
+                            color="#000000",
+                            bgColor="#FFFFFF",
+                            highlightColor="#FF4D4D",
+                            style="box",
+                            x=0.5,
+                            y=0.30 if reframe_format == "gaming_split" else 0.14,
+                        ),
+                        target_width,
+                        target_height,
+                        clip_dur,
+                    )
+                    return ass_path
                 return ass_path if built else None
 
             if fx is not None:
@@ -861,10 +905,10 @@ def _resolve_source_captions(
         return None, "none"
     src_w, src_h = source_size
     duration = ffprobe_duration(source_clip_path)
-    kind = plan_report.get("kind") if reframe_format == "vertical" and vertical_plan is not None else None
+    kind = plan_report.get("kind") if reframe_format in VERTICAL_PLAN_FORMATS and vertical_plan is not None else None
     layout = {"kind": kind, "interview_segments": plan_report.get("interview_segments")}
     cropped = cropped_intervals(
-        reframe_format, src_w, src_h, duration, layout if reframe_format == "vertical" else None)
+        reframe_format, src_w, src_h, duration, layout if reframe_format in VERTICAL_PLAN_FORMATS else None)
     # A crop that holds the source's lines whole does not cut them (a portrait picture set in a 16:9 frame).
     # Only the scene plan reports its crops; composed layouts (stacked, game, reaction) cut.
     cut = cut_intervals(found, cropped, plan_report.get("crop_windows") if kind is not None else None)
@@ -1321,7 +1365,7 @@ def _render_fx_ladder(
     # 3. none: the legacy render exactly as today, Ken Burns included.
     if level is None:
         legacy_plan = vertical_plan
-        if reframe_format == "vertical" and vertical_plan is not None:
+        if reframe_format in VERTICAL_PLAN_FORMATS and vertical_plan is not None:
             try:
                 rebuilt_report: Dict[str, Any] = {}
                 video_filter, legacy_mode, _ = build_vertical_filter_plan(

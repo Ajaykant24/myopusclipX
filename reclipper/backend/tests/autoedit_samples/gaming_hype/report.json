@@ -1,0 +1,77 @@
+{
+ "name": "gaming_hype",
+ "preset": "hype",
+ "format": "meme",
+ "ratio": "original",
+ "plan": "rules",
+ "counts": {
+  "sfx": 3,
+  "stickers": 2,
+  "zooms": 2,
+  "shakes": 2,
+  "flashes": 0,
+  "music": "hype_02"
+ },
+ "seconds": {
+  "before": 0,
+  "after": 0,
+  "extra": 0,
+  "per30sClip": 0
+ },
+ "sizeMB": 78.8,
+ "checks": [
+  {
+   "name": "sfx density and spacing",
+   "ok": true,
+   "value": {
+    "momentsPer10s": 1.3,
+    "allowed": 3.7,
+    "tooClose": 0
+   }
+  },
+  {
+   "name": "stickers: safe area, no text / subtitle / face overlap, one at a time",
+   "ok": true,
+   "value": []
+  },
+  {
+   "name": "sfx peaks land on their moment (±40 ms)",
+   "ok": true,
+   "value": [
+    {
+     "id": "impact_heavy_02",
+     "moment": 2.4,
+     "hitAt": 2.402,
+     "errorMs": 2
+    },
+    {
+     "id": "owner_041",
+     "moment": 6.85,
+     "hitAt": 6.873,
+     "errorMs": 23
+    },
+    {
+     "id": "impact_heavy_04",
+     "moment": 23.55,
+     "hitAt": 23.552,
+     "errorMs": 2
+    }
+   ]
+  },
+  {
+   "name": "final loudness -14 LUFS ±1",
+   "ok": true,
+   "value": -14
+  },
+  {
+   "name": "true peak <= -1 dBTP",
+   "ok": true,
+   "value": -1
+  },
+  {
+   "name": "music 10 dB below the voice (±1.5, before ducking)",
+   "ok": true,
+   "value": 10.3
+  }
+ ]
+}

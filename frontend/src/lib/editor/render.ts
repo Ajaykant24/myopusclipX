@@ -1,5 +1,6 @@
 import {
   activeWordIndex,
+  autoHighlightNounIndices,
   captionGroups,
   captionAt,
   captionTransform,
@@ -243,6 +244,139 @@ const effectsFilter = (doc: EditDocument, canvasWidth: number) => {
   return `brightness(${fx.brightness}%) contrast(${fx.contrast}%) saturate(${fx.saturation}%) blur(${(fx.blur * canvasWidth) / 1080}px) hue-rotate(${fx.hue}deg)`;
 };
 
+function drawCropBox(
+  ctx: CanvasRenderingContext2D,
+  draw: DrawPicture,
+  srcW: number,
+  srcH: number,
+  dstX: number,
+  dstY: number,
+  dstW: number,
+  dstH: number,
+  anchorX: number,
+  anchorY: number,
+  zoom: number,
+  srcBox?: { x: number; y: number; w: number; h: number } | null,
+) {
+  const bxNorm = srcBox ? Math.max(0, Math.min(0.99, srcBox.x)) : 0;
+  const byNorm = srcBox ? Math.max(0, Math.min(0.99, srcBox.y)) : 0;
+  const bwNorm = srcBox ? Math.max(0.01, Math.min(1 - bxNorm, srcBox.w)) : 1;
+  const bhNorm = srcBox ? Math.max(0.01, Math.min(1 - byNorm, srcBox.h)) : 1;
+  const boxW = srcW * bwNorm;
+  const boxH = srcH * bhNorm;
+  const scale = Math.max(dstW / boxW, dstH / boxH) * Math.max(1, zoom);
+  const rw = srcW * scale;
+  const rh = srcH * scale;
+  const bw = boxW * scale;
+  const bh = boxH * scale;
+  const bx = dstX + (dstW - bw) * anchorX;
+  const by = dstY + (dstH - bh) * anchorY;
+  const x = bx - bxNorm * rw;
+  const y = by - byNorm * rh;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dstX, dstY, dstW, dstH);
+  ctx.clip();
+  draw({ x, y, width: rw, height: rh }, ctx);
+  ctx.restore();
+}
+
+export function streamPipBox(
+  corner: EditDocument["framing"]["camCorner"],
+  width: number,
+  height: number,
+) {
+  const size = Math.round(width * 0.26);
+  const mx = Math.round(width * 0.04);
+  const my = Math.round(height * 0.045);
+  const c = corner ?? "top_right";
+  const x = c === "top_left" || c === "bottom_left" ? mx : width - mx - size;
+  const y = c === "top_left" || c === "top_right" ? my : height - my - size;
+  return { x, y, size };
+}
+
+function drawStreamComposed(
+  ctx: CanvasRenderingContext2D,
+  doc: EditDocument,
+  srcW: number,
+  srcH: number,
+  width: number,
+  height: number,
+  draw: DrawPicture,
+) {
+  const f = doc.framing;
+  const sf = f.streamFormat;
+  const camBox = f.camBox ?? null;
+  const camX = f.camX ?? (camBox ? 0.5 : 0.84);
+  const camY = f.camY ?? (camBox ? 0.5 : 0.16);
+  const camZoom = f.camZoom ?? (camBox ? 1 : 2.2);
+  const gx = f.x ?? 0.5;
+  const gy = f.y ?? 0.5;
+  const gZoom = f.zoom ?? 1;
+
+  if (sf === "vertical_fit") {
+    ctx.save();
+    ctx.filter = `${ctx.filter === "none" ? "" : ctx.filter} blur(${Math.round(width * 0.025)}px) brightness(0.65)`.trim();
+    drawCropBox(ctx, draw, srcW, srcH, 0, 0, width, height, 0.5, 0.5, 1);
+    ctx.restore();
+    const fitScale = Math.min(width / srcW, height / srcH) * gZoom;
+    const fw = srcW * fitScale;
+    const fh = srcH * fitScale;
+    draw({ x: (width - fw) * gx, y: (height - fh) * gy, width: fw, height: fh }, ctx);
+    return;
+  }
+
+  if (sf === "gaming_split" || sf === "vertical_split") {
+    const ratio = sf === "vertical_split" ? 0.5 : (f.splitRatio ?? 0.3);
+    const splitH = Math.round(height * ratio);
+    drawCropBox(
+      ctx, draw, srcW, srcH, 0, 0, width, splitH,
+      sf === "vertical_split" ? 0.25 : camX,
+      sf === "vertical_split" ? 0.5 : camY,
+      sf === "vertical_split" ? 1 : camZoom,
+      sf === "vertical_split" ? null : camBox,
+    );
+    drawCropBox(
+      ctx, draw, srcW, srcH, 0, splitH, width, height - splitH,
+      sf === "vertical_split" ? 0.75 : gx,
+      sf === "vertical_split" ? 0.5 : gy,
+      gZoom,
+    );
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(0, splitH - 1, width, 2);
+    ctx.restore();
+    return;
+  }
+
+  // gaming_circle or gaming_square
+  drawCropBox(ctx, draw, srcW, srcH, 0, 0, width, height, gx, gy, gZoom);
+  const pip = streamPipBox(f.camCorner, width, height);
+  const r = pip.size / 2;
+  ctx.save();
+  ctx.beginPath();
+  if (sf === "gaming_circle") {
+    ctx.arc(pip.x + r, pip.y + r, r, 0, Math.PI * 2);
+  } else {
+    ctx.roundRect(pip.x, pip.y, pip.size, pip.size, pip.size * 0.12);
+  }
+  ctx.clip();
+  drawCropBox(ctx, draw, srcW, srcH, pip.x, pip.y, pip.size, pip.size, camX, camY, camZoom, camBox);
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  if (sf === "gaming_circle") {
+    ctx.arc(pip.x + r, pip.y + r, r, 0, Math.PI * 2);
+  } else {
+    ctx.roundRect(pip.x, pip.y, pip.size, pip.size, pip.size * 0.12);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = Math.max(2, Math.round(width * 0.004));
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawEditorFrame(
   ctx: CanvasRenderingContext2D,
   doc: EditDocument,
@@ -266,7 +400,12 @@ export function drawEditorFrame(
   ctx.fillRect(0, 0, width, height);
   ctx.save();
   ctx.filter = effectsFilter(doc, width);
-  draw(frameRect(doc.framing, sourceWidth, sourceHeight, width, height), ctx);
+  const sf = doc.framing.streamFormat;
+  if (sf && sf !== "auto" && sf !== "vertical" && sf !== "vertical_pan" && sf !== "original") {
+    drawStreamComposed(ctx, doc, sourceWidth, sourceHeight, width, height, draw);
+  } else {
+    draw(frameRect(doc.framing, sourceWidth, sourceHeight, width, height), ctx);
+  }
   ctx.restore();
   if (broll && broll.alpha > 0 && broll.width > 0 && broll.height > 0) {
     // Fill the frame (cover), centred, as the export's scale+crop does.
@@ -580,8 +719,11 @@ export function drawEditorTextLayer(
   if (layer !== "hook" && doc.captions.enabled && !isFxTemplate(doc.captions.template))
     drawCaptions(ctx, doc, out, time, look, draft?.captionWords);
   const hookDocument = draft?.hookText === undefined ? doc : { ...doc, hookTitle: draft.hookText };
-  const hook = layer !== "captions" && !!hookDocument.hookTitle?.trim() && !hookTitleSuppressed(doc);
+  const hook = layer !== "captions" && !doc.overlayText && !!hookDocument.hookTitle?.trim() && !hookTitleSuppressed(doc);
   if (hook && !documentNeedsFx(doc)) drawHookTitle(ctx, hookDocument, out, time, look);
+  if (layer !== "captions" && doc.overlayText?.enabled && doc.overlayText.text.trim()) {
+    drawOverlayText(ctx, doc.overlayText, out);
+  }
   ctx.restore();
   if (hook && documentNeedsFx(doc)) {
     // Dynamic edits: the card fx-core draws on the server (placed clear of faces and captions), from the same code.
@@ -589,6 +731,222 @@ export function drawEditorTextLayer(
     rasterize(ctx as unknown as FxContext2D, hookOps(prepared, time, draft?.hookText), sceneMeasure(),
       [width / out.width, 0, 0, height / out.height, 0, 0]);
   }
+}
+
+function layoutOverlayText(
+  ctx: CanvasRenderingContext2D,
+  overlay: NonNullable<EditDocument["overlayText"]>,
+  width: number,
+  height: number,
+) {
+  const raw = overlay.text.trim();
+  if (!raw) return null;
+  const px = Math.max(16, Math.round((overlay.size * width) / 1080));
+  setAssFont(ctx, overlay.font, px);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+
+  const manualSet = new Set(
+    overlay.highlightedWords !== undefined
+      ? overlay.highlightedWords
+      : autoHighlightNounIndices(raw),
+  );
+  const maxW = width * 0.84;
+  const lines: Array<Array<{ text: string; highlight: boolean }>> = [];
+  let wordIdx = 0;
+
+  for (const para of raw.split(/\r?\n/)) {
+    const rawWords = para.split(/(\s+)/);
+    let line: Array<{ text: string; highlight: boolean }> = [];
+    let lineText = "";
+    for (const piece of rawWords) {
+      if (!piece) continue;
+      if (/^\s+$/.test(piece)) {
+        if (lineText) {
+          line.push({ text: piece, highlight: false });
+          lineText += piece;
+        }
+        continue;
+      }
+      const hasStar = piece.startsWith("*") && piece.endsWith("*") && piece.length > 2;
+      const clean = hasStar ? piece.slice(1, -1) : piece;
+      const isHi = manualSet.has(wordIdx) || hasStar;
+      wordIdx += 1;
+      const candidate = lineText + clean;
+      if (lineText && ctx.measureText(candidate).width > maxW) {
+        lines.push(line);
+        line = [{ text: clean, highlight: isHi }];
+        lineText = clean;
+      } else {
+        line.push({ text: clean, highlight: isHi });
+        lineText = candidate;
+      }
+    }
+    if (line.length) lines.push(line);
+  }
+  if (!lines.length) return null;
+
+  const lineTextOf = (l: Array<{ text: string; highlight: boolean }>) =>
+    l.map((t) => t.text).join("").trimEnd();
+  const lineWidths = lines.map((l) => ctx.measureText(lineTextOf(l)).width);
+  const lineH = px * 1.24;
+  const cx = overlay.x * width;
+  const cy = overlay.y * height;
+  const totalH = lines.length * lineH;
+  const maxLineW = Math.max(...lineWidths);
+  const padX = Math.round(px * 0.56);
+  const padY = Math.round(px * 0.34);
+  return {
+    lines,
+    lineWidths,
+    lineH,
+    cx,
+    cy,
+    bx: cx - maxLineW / 2 - padX,
+    by: cy - totalH / 2 - padY,
+    bw: maxLineW + padX * 2,
+    bh: totalH + padY * 2,
+    px,
+  };
+}
+
+export function hitTestOverlayText(
+  canvas: HTMLCanvasElement | null,
+  overlay: EditDocument["overlayText"] | undefined,
+  relX: number,
+  relY: number,
+  displayW: number,
+  displayH: number,
+): boolean {
+  if (!canvas || !overlay?.enabled || !overlay.text.trim() || !displayW || !displayH) {
+    return false;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  const layout = layoutOverlayText(ctx, overlay, canvas.width, canvas.height);
+  if (!layout) return false;
+  const sx = (relX / displayW) * canvas.width;
+  const sy = (relY / displayH) * canvas.height;
+  const pad = Math.max(12, layout.px * 0.3);
+  return (
+    sx >= layout.bx - pad &&
+    sx <= layout.bx + layout.bw + pad &&
+    sy >= layout.by - pad &&
+    sy <= layout.by + layout.bh + pad
+  );
+}
+
+function drawOverlayText(
+  ctx: CanvasRenderingContext2D,
+  overlay: NonNullable<EditDocument["overlayText"]>,
+  { width, height }: { width: number; height: number },
+) {
+  const layout = layoutOverlayText(ctx, overlay, width, height);
+  if (!layout) return;
+  const { lines, lineWidths, lineH, cx, cy, px } = layout;
+
+  ctx.save();
+  if (overlay.style === "box") {
+    const padX = Math.round(px * 0.48);
+    const padYTop = Math.round(px * 0.16);
+    const firstBottomExtend = lines.length > 1 ? Math.round(px * 0.07) : 0;
+    const radius = Math.round(px * 0.34);
+    const boxes = lines.map((_, idx) => {
+      const ly = cy - ((lines.length - 1) / 2) * lineH + idx * lineH;
+      const lw = lineWidths[idx];
+      const topExtra = idx === 0 ? padYTop : idx === 1 ? -firstBottomExtend : 0;
+      const botExtra =
+        idx === lines.length - 1
+          ? padYTop
+          : idx === 0
+            ? firstBottomExtend
+            : 0;
+      return {
+        x: cx - lw / 2 - padX,
+        y: ly - lineH / 2 - topExtra,
+        w: lw + padX * 2,
+        h: lineH + topExtra + botExtra,
+      };
+    });
+
+    ctx.beginPath();
+    const first = boxes[0];
+    const last = boxes[boxes.length - 1];
+    const r0 = Math.min(radius, first.w / 2, first.h / 2);
+    ctx.moveTo(first.x + r0, first.y);
+    ctx.arcTo(first.x + first.w, first.y, first.x + first.w, first.y + r0, r0);
+
+    for (let i = 0; i < boxes.length - 1; i++) {
+      const cur = boxes[i];
+      const nxt = boxes[i + 1];
+      const curR = cur.x + cur.w;
+      const nxtR = nxt.x + nxt.w;
+      const seamY = cur.y + cur.h;
+      const fr = Math.min(radius, Math.abs(nxtR - curR) / 2, lineH / 2);
+      if (fr > 1) {
+        ctx.arcTo(curR, seamY, nxtR, seamY, fr);
+        ctx.arcTo(nxtR, seamY, nxtR, nxt.y + nxt.h, fr);
+      } else {
+        ctx.lineTo(nxtR, seamY);
+      }
+    }
+
+    const rLast = Math.min(radius, last.w / 2, last.h / 2);
+    ctx.arcTo(last.x + last.w, last.y + last.h, last.x + last.w - rLast, last.y + last.h, rLast);
+    ctx.arcTo(last.x, last.y + last.h, last.x, last.y + last.h - rLast, rLast);
+
+    for (let i = boxes.length - 1; i > 0; i--) {
+      const cur = boxes[i];
+      const prev = boxes[i - 1];
+      const seamY = cur.y;
+      const fr = Math.min(radius, Math.abs(prev.x - cur.x) / 2, lineH / 2);
+      if (fr > 1) {
+        ctx.arcTo(cur.x, seamY, prev.x, seamY, fr);
+        ctx.arcTo(prev.x, seamY, prev.x, prev.y, fr);
+      } else {
+        ctx.lineTo(prev.x, seamY);
+      }
+    }
+
+    ctx.arcTo(first.x, first.y, first.x + r0, first.y, r0);
+    ctx.closePath();
+
+    ctx.fillStyle = overlay.bgColor;
+    ctx.shadowColor = "rgba(0,0,0,0.24)";
+    ctx.shadowBlur = Math.round(px * 0.48);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.round(px * 0.14);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+  } else if (overlay.style === "floating") {
+    ctx.shadowColor = "rgba(0,0,0,0.75)";
+    ctx.shadowBlur = Math.round(px * 0.45);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.round(px * 0.14);
+  } else if (overlay.style === "stroke") {
+    ctx.strokeStyle = overlay.bgColor;
+    ctx.lineWidth = Math.max(4, Math.round(px * 0.2));
+    ctx.miterLimit = 2;
+  }
+
+  const hiColor = overlay.highlightColor ?? "#FF4D4D";
+  const textOffsetY = overlay.style === "box" ? Math.round(px * 0.04) : 0;
+  lines.forEach((line, idx) => {
+    const ly = cy - ((lines.length - 1) / 2) * lineH + idx * lineH + textOffsetY;
+    let cursorX = cx - lineWidths[idx] / 2;
+    for (const tok of line) {
+      if (overlay.style === "stroke") {
+        ctx.strokeText(tok.text, cursorX, ly);
+      }
+      ctx.fillStyle = tok.highlight ? hiColor : overlay.color;
+      ctx.fillText(tok.text, cursorX, ly);
+      cursorX += ctx.measureText(tok.text).width;
+    }
+  });
+  ctx.restore();
 }
 
 function drawCaptions(

@@ -1,0 +1,16 @@
+{
+  "name": "reclipper-backend",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node main.js",
+    "check": "node --check main.js && node --check overlay_prompt.js && node --check clean_words.js && node --check posts_ai.js && node --check posts_router.js && node --check watchdog.js && node --check caption_kit.js && node --check edit_presets.js && node --check caption_system.js && node --check caption_hashtags.js && node --check storage_cleanup.js && node --check sfx.js && node --check highlight.js && node --check captions.js && node --check sfx/make_sfx.js && node --check repurpose_v2_router.js && node --check repurpose_v2_pipeline.js && node --check repurpose_v2_ai.js && node --check video_processor.js && node --check repurpose_router.js && node --check repurpose_pipeline.js && node --check repurpose_render.js && node --check repurpose_ai.js && node --check repurpose_models.js && node --check clipper_map.js && node --check clipper_engine.js && node --check clipper_store.js && node --check clipper_router.js && node --check clipper_tos.js && node --check clipper_uploads.js && node --check updater_client.js && node --check twitch_layout.js && node --check speaker_layout.js && node --check split_layout.js && node --check facetrack.js && node --check autoedit/index.js && node --check autoedit/moments.js && node --check autoedit/plan.js && node --check autoedit/rules.js && node --check autoedit/render.js && node --check autoedit/qa.js && node --check autoedit/edl.js && node --check autoedit/catalog.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@google/genai": "latest",
+    "cors": "latest",
+    "express": "latest",
+    "multer": "latest"
+  }
+}

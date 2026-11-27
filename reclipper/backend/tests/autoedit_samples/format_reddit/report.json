@@ -1,0 +1,78 @@
+{
+ "name": "format_reddit",
+ "preset": "funny",
+ "format": "reddit",
+ "ratio": "original",
+ "plan": "rules",
+ "counts": {
+  "sfx": 3,
+  "stickers": 2,
+  "zooms": 2,
+  "shakes": 0,
+  "flashes": 0,
+  "music": "sneaky_01"
+ },
+ "seconds": {
+  "before": 28.7,
+  "after": 37.7,
+  "extra": 9,
+  "per30sClip": 6.2,
+  "measure": 1.7
+ },
+ "sizeMB": 9.7,
+ "checks": [
+  {
+   "name": "sfx density and spacing",
+   "ok": true,
+   "value": {
+    "momentsPer10s": 0.5,
+    "allowed": 3.7,
+    "tooClose": 0
+   }
+  },
+  {
+   "name": "stickers: safe area, no text / subtitle / face overlap, one at a time",
+   "ok": true,
+   "value": []
+  },
+  {
+   "name": "sfx peaks land on their moment (±40 ms)",
+   "ok": true,
+   "value": [
+    {
+     "id": "impact_light_02",
+     "moment": 36.537,
+     "hitAt": 36.565,
+     "errorMs": 28
+    },
+    {
+     "id": "owner_041",
+     "moment": 39.567,
+     "hitAt": 39.59,
+     "errorMs": 23
+    },
+    {
+     "id": "pop_04",
+     "moment": 40.817,
+     "hitAt": 40.82,
+     "errorMs": 3
+    }
+   ]
+  },
+  {
+   "name": "final loudness -14 LUFS ±1",
+   "ok": true,
+   "value": -13.7
+  },
+  {
+   "name": "true peak <= -1 dBTP",
+   "ok": true,
+   "value": -1
+  },
+  {
+   "name": "music 6 dB below the voice (±1.5, before ducking)",
+   "ok": true,
+   "value": 6.2
+  }
+ ]
+}

@@ -66,6 +66,18 @@
       "label": "Split-screen",
       "hint": "Two speakers stacked"
     },
+    "gaming_split": {
+      "label": "Stream Split",
+      "hint": "Facecam on top, gameplay below"
+    },
+    "gaming_circle": {
+      "label": "Stream Circle",
+      "hint": "Full gameplay + circle facecam"
+    },
+    "gaming_square": {
+      "label": "Stream Square",
+      "hint": "Full gameplay + square facecam"
+    },
     "original": {
       "label": "Original",
       "hint": "Keep the source aspect ratio"
@@ -124,7 +136,7 @@
     "startFootnote": "Cancel anytime",
     "limitTitle": "You've used all {length} of video this month",
     "limitWithPlan": "{refreshes} Or keep going with {plan}: {limit} of video a month.",
-    "limitAppStore": "{refreshes} You can change plans in the SupoClip iOS app.",
+    "limitAppStore": "{refreshes} You can change plans in the Memeclipper iOS app.",
     "getPlan": "Get {plan}",
     "remaining": "{count, plural, one {# minute of video left this month} other {# minutes of video left this month}}",
     "nearWithPlan": "{refreshes} Need more room? {plan} gives you {limit} of video a month.",

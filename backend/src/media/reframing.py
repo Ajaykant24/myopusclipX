@@ -1660,6 +1660,8 @@ def build_vertical_filter_plan(
     speaker_words: Optional[List[Dict[str, Any]]] = None,
     report: Optional[Dict[str, Any]] = None,
     allow_kenburns: bool = True,
+    cam_style: Optional[str] = None,
+    facecam_preset: Optional[str] = None,
 ) -> Tuple[str, str, Optional[float]]:
     """Build the 9:16 reframing filter for the default vertical mode.
 
@@ -1676,6 +1678,8 @@ def build_vertical_filter_plan(
     described = describe_vertical_layout(
         input_path, width, height, speaker_turns, speaker_words,
         **({} if allow_kenburns else {"allow_kenburns": False}),
+        **({"cam_style": cam_style} if cam_style is not None else {}),
+        **({"facecam_preset": facecam_preset} if facecam_preset is not None else {}),
     )
     if report is not None:
         report["kind"] = described["kind"]
@@ -1704,6 +1708,8 @@ def describe_vertical_layout(
     speaker_turns: Optional[List[Dict[str, Any]]] = None,
     speaker_words: Optional[List[Dict[str, Any]]] = None,
     allow_kenburns: bool = True,
+    cam_style: Optional[str] = None,
+    facecam_preset: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The clip's 9:16 plan (``_describe_vertical_layout``), made on the picture without its black bars.
 
@@ -1715,7 +1721,11 @@ def describe_vertical_layout(
     """
     from .letterbox import cropped_copy, detect_letterbox, plan_on_picture
 
-    kenburns = {} if allow_kenburns else {"allow_kenburns": False}
+    kenburns: Dict[str, Any] = {} if allow_kenburns else {"allow_kenburns": False}
+    if cam_style is not None:
+        kenburns["cam_style"] = cam_style
+    if facecam_preset is not None:
+        kenburns["facecam_preset"] = facecam_preset
     try:
         bars = detect_letterbox(input_path, width, height)
     except Exception as exc:  # noqa: BLE001 - the clip is planned with its bars
@@ -1747,6 +1757,8 @@ def _describe_vertical_layout(
     speaker_turns: Optional[List[Dict[str, Any]]] = None,
     speaker_words: Optional[List[Dict[str, Any]]] = None,
     allow_kenburns: bool = True,
+    cam_style: Optional[str] = None,
+    facecam_preset: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Same plan as ``build_vertical_filter_plan``, plus a layout ``kind``.
 
@@ -1804,10 +1816,15 @@ def _describe_vertical_layout(
         tail = zoom or VERTICAL_SCALE_CHAIN
         return _described("crop", f"crop={sw}:{sh}:{sx}:{sy},{tail}", "vf", None)
 
-    # --- Gaming mode (GAMING_LAYOUT=auto; off by default): media/gaming_layout.py, docs/gaming-mode.md ---
+    # --- Gaming mode (GAMING_LAYOUT=auto or explicit cam_style): media/gaming_layout.py, docs/gaming-mode.md ---
     from .gaming_layout import choose_gaming_layout
 
-    gaming = choose_gaming_layout(input_path, width, height, duration)
+    gaming_kwargs: Dict[str, Any] = {}
+    if cam_style is not None:
+        gaming_kwargs["cam_style"] = cam_style
+    if facecam_preset is not None:
+        gaming_kwargs["facecam_preset"] = facecam_preset
+    gaming = choose_gaming_layout(input_path, width, height, duration, **gaming_kwargs)
     if gaming:
         result = described("gaming", gaming["video_filter"], "complex", gaming["caption_y"])
         if gaming.get("hook_center_y") is not None:

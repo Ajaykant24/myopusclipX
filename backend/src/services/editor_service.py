@@ -12,6 +12,7 @@ import functools
 import json
 import logging
 import re
+import shutil
 import subprocess
 import threading
 import uuid
@@ -358,12 +359,14 @@ def editor_preserved_layout(
     speaker_turns: list | None = None,
     speaker_words: list | None = None,
     include_content: bool = False,
+    facecam_preset: str | None = None,
 ) -> dict | None:
     """Split-screen or stacked plan to bake into the editor source.
 
     Returns None for original, speaker-pan, and any vertical clip whose plan
     is a plain crop. Those keep the editor's existing vertical or original crop.
     """
+    from ..media.common import GAMING_OUTPUT_FORMATS, VERTICAL_PLAN_FORMATS
     from ..media.reframing import (
         describe_vertical_layout,
         detect_speaker_reframe_plan,
@@ -380,11 +383,26 @@ def editor_preserved_layout(
                 "output_format": "vertical_split",
                 "speaker_plan": plan,
             }
-        if output_format != "vertical":
+        if output_format == "vertical_pan":
+            plan = detect_speaker_reframe_plan(clip_path, "vertical_pan")
+            if not plan or plan.get("mode") != "pan":
+                return None
+            return {
+                "kind": "pan",
+                "output_format": "vertical_pan",
+                "speaker_plan": plan,
+            }
+        if output_format not in VERTICAL_PLAN_FORMATS:
             return None
         width, height = ffprobe_video_size(clip_path)
+        cam_style = output_format.removeprefix("gaming_") if output_format in GAMING_OUTPUT_FORMATS else None
+        extra: dict = {}
+        if cam_style is not None:
+            extra["cam_style"] = cam_style
+        if facecam_preset is not None:
+            extra["facecam_preset"] = facecam_preset
         described = describe_vertical_layout(
-            clip_path, width, height, speaker_turns, speaker_words
+            clip_path, width, height, speaker_turns, speaker_words, **extra
         )
     except Exception:
         logging.getLogger(__name__).warning(
@@ -392,7 +410,7 @@ def editor_preserved_layout(
         )
         return None
     allowed = PRESERVED_LAYOUT_KINDS | (CONTENT_LAYOUT_KINDS if include_content else set())
-    if described["kind"] not in allowed:
+    if output_format not in GAMING_OUTPUT_FORMATS and described["kind"] not in allowed:
         return None
     return {
         "kind": described["kind"],
@@ -465,6 +483,8 @@ def bake_editor_layout(
     preserve_content: bool = False,
     stored: dict | None = None,
     report: dict | None = None,
+    facecam_preset: str | None = None,
+    force_layout_file: bool = False,
 ) -> bool:
     """Compose the clip's generated layout for the editor.
 
@@ -497,7 +517,10 @@ def bake_editor_layout(
                 logging.getLogger(__name__).warning(
                     "Speaker turns unavailable for the editor layout", exc_info=True
                 )
-        layout = editor_preserved_layout(clean, output_format, turns, words, include_content=preserve_content)
+        layout = editor_preserved_layout(
+            clean, output_format, turns, words, include_content=preserve_content,
+            facecam_preset=facecam_preset,
+        )
     if not layout:
         return False
     if report is not None:
@@ -506,13 +529,81 @@ def bake_editor_layout(
         for key in ("segments", "source_size", "caption_band"):
             if layout.get(key):
                 report[key] = layout[key]
-    if preserve_content and layout["kind"] not in PRESERVED_LAYOUT_KINDS:
+    if force_layout_file or (preserve_content and layout["kind"] not in PRESERVED_LAYOUT_KINDS):
         destination = clean.with_name("layout.mp4")
         if apply_editor_layout(clean, layout, destination):
-            atomic_json(clean.with_name("layout.json"), {"landscapeRecommended": bool(layout.get("landscape_recommended"))})
+            meta: dict = {"landscapeRecommended": bool(layout.get("landscape_recommended"))}
+            if force_layout_file:
+                meta["outputFormat"] = output_format
+                meta["facecamPreset"] = facecam_preset or "auto"
+            atomic_json(clean.with_name("layout.json"), meta)
             return True
         return False
     return apply_editor_layout(clean, layout)
+
+
+def recompose_editor_layout(
+    directory: Path, output_format: str, facecam_preset: str = "auto"
+) -> dict:
+    """Re-bake ``layout.mp4`` from the uncropped editor source for the chosen format/facecam corner."""
+    from ..media.common import VALID_OUTPUT_FORMATS
+
+    if output_format not in VALID_OUTPUT_FORMATS:
+        raise ValueError(f"Unsupported output format: {output_format}")
+    source_clean = directory / "source_clean.mp4"
+    clean = directory / "clean.mp4"
+    base = source_clean if source_clean.is_file() else clean
+    if not base.is_file():
+        raise FileNotFoundError("Editor source video not found")
+    layout_mp4 = directory / "layout.mp4"
+    layout_json = directory / "layout.json"
+    if output_format == "original":
+        layout_mp4.unlink(missing_ok=True)
+        layout_json.unlink(missing_ok=True)
+        version = uuid.uuid4().hex
+        write_media_version(directory, version)
+        return {
+            "hasLayout": False,
+            "outputFormat": "original",
+            "facecamPreset": "auto",
+            "mediaVersion": version,
+        }
+    if not source_clean.is_file() and clean.is_file():
+        shutil.copy2(clean, source_clean)
+    # Render from source_clean into layout.mp4 without modifying source_clean.
+    tmp_clean = directory / ".recompose-clean.mp4"
+    shutil.copy2(base, tmp_clean)
+    try:
+        baked = bake_editor_layout(
+            tmp_clean,
+            output_format,
+            base,
+            [(0.0, 1e6)],
+            preserve_content=True,
+            facecam_preset=facecam_preset,
+            force_layout_file=True,
+        )
+        if baked and tmp_clean.with_name("layout.mp4").is_file():
+            # atomic_json already wrote layout.json
+            pass
+        elif not baked:
+            # Plain crop / no special layout needed: remove layout.mp4 so preview uses clean.mp4
+            layout_mp4.unlink(missing_ok=True)
+            atomic_json(layout_json, {
+                "landscapeRecommended": False,
+                "outputFormat": output_format,
+                "facecamPreset": facecam_preset or "auto",
+            })
+    finally:
+        tmp_clean.unlink(missing_ok=True)
+    version = uuid.uuid4().hex
+    write_media_version(directory, version)
+    return {
+        "hasLayout": layout_mp4.is_file(),
+        "outputFormat": output_format,
+        "facecamPreset": facecam_preset or "auto",
+        "mediaVersion": version,
+    }
 
 
 def editor_caption_rows(layout: dict, captions: dict, duration: float) -> dict | None:
@@ -1014,17 +1105,19 @@ async def prepare_editor(ctx, task_id: str, clip_id: str, filename: str):
                 )
             if not rendered:
                 raise ValueError("Could not prepare the original video")
-            from ..media.common import VALID_OUTPUT_FORMATS
+            from ..media.common import VALID_OUTPUT_FORMATS, VERTICAL_PLAN_FORMATS
 
             output_format = source_settings.get("output_format") or "vertical"
             if output_format not in VALID_OUTPUT_FORMATS:
                 output_format = "vertical"
+            if clean.is_file():
+                shutil.copy2(clean, directory / "source_clean.mp4")
             # Split-screen and stacked layouts are a composed frame, not a
             # vertical or original crop. Bake that frame into the editor
             # source so preview and export show it. Other clips keep this
             # uncropped trim and the crop chosen below.
             layout_report: dict = {}
-            if output_format in {"vertical", "vertical_split", "vertical_fit"}:
+            if output_format in {*VERTICAL_PLAN_FORMATS, "vertical_split", "vertical_fit"}:
                 from ..clip_source_map import load_clip_vertical_layout
 
                 layout_report["baked"] = await run_in_thread(
@@ -1079,15 +1172,61 @@ async def prepare_editor(ctx, task_id: str, clip_id: str, filename: str):
                 clip_width,
                 clip_height,
             )
+            from ..media.common import GAMING_OUTPUT_FORMATS
+
             # Interview clips: the look captions keep a row per shot, as generated.
             caption_rows = None if original_format else editor_caption_rows(layout_report, initial_captions, duration)
+            raw_hook = (burned_hook_title(clip) or "")[:200]
+            is_twitch = output_format in GAMING_OUTPUT_FORMATS
+            stream_format = (
+                output_format
+                if output_format in {*GAMING_OUTPUT_FORMATS, "vertical_fit", "vertical_split"}
+                else None
+            )
+            stream_regions = (
+                await run_in_thread(detect_editor_stream_regions, directory)
+                if is_twitch
+                else None
+            )
+            if stream_regions is not None:
+                metadata["streamRegions"] = stream_regions
+            initial_framing: dict = {
+                "aspect": "original" if original_format else "vertical",
+                "fit": "contain" if output_format == "vertical_fit" else ("auto" if metadata.get("hasLayout") else "cover"),
+            }
+            if stream_format is not None:
+                initial_framing["streamFormat"] = stream_format
+            if is_twitch:
+                initial_framing["camX"] = 0.5
+                initial_framing["camY"] = 0.5
+                initial_framing["camZoom"] = 1.0
+                initial_framing["camCorner"] = "top_right"
+                initial_framing["splitRatio"] = 0.30
+                if stream_regions and stream_regions.get("facecam"):
+                    initial_framing["camBox"] = stream_regions["facecam"]
+            initial_overlay = (
+                {
+                    "enabled": bool(raw_hook),
+                    "text": raw_hook,
+                    "font": initial_captions["font"],
+                    "size": 61,
+                    "color": "#000000",
+                    "bgColor": "#FFFFFF",
+                    "highlightColor": "#FF4D4D",
+                    "style": "box",
+                    "x": 0.5,
+                    "y": 0.30 if output_format == "gaming_split" else 0.14,
+                }
+                if is_twitch
+                else None
+            )
             initial = (
                 EditDocument.model_validate(
                     {
                         "segments": [{"id": "original", "start": 0, "end": duration}],
-                        "framing": {"aspect": "original" if original_format else "vertical", "fit": "auto" if metadata.get("hasLayout") else "cover"},
+                        "framing": initial_framing,
                         "captions": initial_captions,
-                        "hookTitle": (burned_hook_title(clip) or "")[:200],
+                        "hookTitle": "" if initial_overlay is not None else raw_hook,
                         "broll": editor_broll_from_placements(broll_placements, duration),
                         "words": [
                             {
@@ -1100,6 +1239,7 @@ async def prepare_editor(ctx, task_id: str, clip_id: str, filename: str):
                             for i, w in enumerate(words)
                             if w["start"] < duration and w["end"] > 0
                         ],
+                        **({"overlayText": initial_overlay} if initial_overlay is not None else {}),
                         **({"fx": seeded_fx} if seeded_fx is not None else {}),
                         **({"captionRows": caption_rows} if caption_rows is not None else {}),
                     }
@@ -1213,6 +1353,87 @@ async def export_editor(ctx, task_id: str, clip_id: str, filename: str, job_id: 
         if storage.enabled:
             # The download comes from object storage; this copy was scratch.
             output.unlink(missing_ok=True)
+
+
+def _norm_rect(rect: object, sw: int, sh: int) -> dict[str, float]:
+    return {
+        "x": round(max(0.0, min(1.0, rect.x / sw)), 5),  # type: ignore[attr-defined]
+        "y": round(max(0.0, min(1.0, rect.y / sh)), 5),  # type: ignore[attr-defined]
+        "w": round(max(0.01, min(1.0, rect.w / sw)), 5),  # type: ignore[attr-defined]
+        "h": round(max(0.01, min(1.0, rect.h / sh)), 5),  # type: ignore[attr-defined]
+    }
+
+
+def load_cached_stream_regions(directory: Path) -> dict[str, object] | None:
+    cache_path = directory / "stream-regions.json"
+    if not cache_path.is_file():
+        return None
+    try:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        if isinstance(cached, dict) and cached.get("v") == 2 and ("facecam" in cached or "gameplay" in cached):
+            return cached
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def detect_editor_stream_regions(directory: Path, force: bool = False) -> dict[str, object]:
+    """Detect and cache normalized streamer facecam & gameplay regions for the Studio Editor."""
+    if not force:
+        cached = load_cached_stream_regions(directory)
+        if cached is not None:
+            return cached
+
+    source = directory / "source_clean.mp4"
+    if not source.is_file():
+        source = directory / "clean.mp4"
+    if not source.is_file():
+        return {"facecam": None, "gameplay": None}
+
+    from ..media import gaming_layout
+    from ..media.ffmpeg import ffprobe_duration
+    from ..media.reframing import ffprobe_video_size
+
+    try:
+        sw, sh = ffprobe_video_size(source)
+        dur = ffprobe_duration(source)
+    except Exception:
+        logging.getLogger(__name__).warning("Could not probe source for stream regions: %s", source, exc_info=True)
+        return {"facecam": None, "gameplay": None}
+
+    sw = max(2, int(sw or 1920))
+    sh = max(2, int(sh or 1080))
+    dur = float(dur or 10.0)
+
+    facecam_rect = None
+    try:
+        profiles = gaming_layout.analyze_gaming_clip(source, sw, sh, dur)
+        for prof in profiles:
+            if prof.facecam is not None:
+                facecam_rect = prof.facecam
+                break
+        if facecam_rect is None:
+            chosen = gaming_layout.choose_gaming_layout(source, sw, sh, dur, cam_style="split")
+            if chosen and chosen.get("facecam") is not None:
+                fc = chosen["facecam"]
+                facecam_rect = gaming_layout.Rect(int(fc.x), int(fc.y), int(fc.w), int(fc.h))
+    except Exception:
+        logging.getLogger(__name__).warning("Stream region detection failed for %s", source, exc_info=True)
+
+    if facecam_rect is None:
+        facecam_rect, _ = gaming_layout._corner_facecam_rect("top_right", sw, sh)
+
+    gameplay_rect = gaming_layout.gameplay_crop(sw, sh, 576, facecam_rect)
+    result = {
+        "v": 2,
+        "facecam": _norm_rect(facecam_rect, sw, sh) if facecam_rect is not None else None,
+        "gameplay": _norm_rect(gameplay_rect, sw, sh) if gameplay_rect is not None else None,
+    }
+    try:
+        (directory / "stream-regions.json").write_text(json.dumps(result), encoding="utf-8")
+    except OSError:
+        pass
+    return result
 
 
 def _prefixed_id(value: str, prefix: str, limit: int) -> str:

@@ -65,12 +65,55 @@ export interface CaptionLook {
   fx?: boolean;
   fxStyle?: FxCaptionTemplate | null;
 }
+export type StreamFormat =
+  | "auto"
+  | "vertical"
+  | "gaming_split"
+  | "gaming_circle"
+  | "gaming_square"
+  | "vertical_fit"
+  | "vertical_pan"
+  | "vertical_split"
+  | "original";
+
+export type CamCorner = "top_left" | "top_right" | "bottom_left" | "bottom_right";
+
+export type OverlayTextStyle = "plain" | "box" | "floating" | "stroke";
+
+export interface OverlayText {
+  enabled: boolean;
+  text: string;
+  font: CaptionStyle["font"];
+  size: number;
+  color: string;
+  bgColor: string;
+  highlightColor?: string;
+  highlightedWords?: number[];
+  style: OverlayTextStyle;
+  x: number;
+  y: number;
+}
+
+export interface NormalizedRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Framing {
-  aspect: "vertical" | "square" | "original";
+  aspect: "vertical" | "portrait" | "square" | "landscape" | "original";
   fit: "contain" | "cover" | "auto";
   zoom: number;
   x: number;
   y: number;
+  streamFormat?: StreamFormat;
+  camX?: number;
+  camY?: number;
+  camZoom?: number;
+  camCorner?: CamCorner;
+  splitRatio?: number;
+  camBox?: NormalizedRect | null;
 }
 export interface Effects {
   brightness: number;
@@ -119,6 +162,8 @@ export interface EditDocument {
   muted: boolean;
   /** Headline shown at the top for the first seconds; absent on very old drafts. */
   hookTitle?: string;
+  /** Custom persistent overlay text with font, color, and style (plain/box/floating/stroke). */
+  overlayText?: OverlayText;
   /** Hook visibility in edited/output seconds. Missing preserves the generated default. */
   hookTiming?: { start: number; end: number } | null;
   /** Normalized offsets from the original text anchors; independent font scales. */
@@ -228,6 +273,12 @@ export interface EditorState {
   aiEditing?: boolean;
   aiEditUsage?: AIEditUsage;
   hasLayout?: boolean;
+  outputFormat?: string;
+  facecamPreset?: string;
+  streamRegions?: {
+    facecam: NormalizedRect | null;
+    gameplay: NormalizedRect | null;
+  } | null;
   landscapeRecommended?: boolean;
   /** Which preparation produced the media; changes when the session is rebuilt. */
   mediaVersion?: string;
@@ -285,12 +336,120 @@ export const timecode = (time: number) =>
 export const uid = () => crypto.randomUUID();
 export function outputSize(doc: EditDocument, width: number, height: number) {
   if (doc.framing.aspect === "vertical") return { width: 1080, height: 1920 };
+  if (doc.framing.aspect === "portrait") return { width: 1080, height: 1350 };
   if (doc.framing.aspect === "square") return { width: 1080, height: 1080 };
+  if (doc.framing.aspect === "landscape") return { width: 1920, height: 1080 };
   const scale = Math.min(1, 1920 / Math.max(width, height));
   return {
     width: Math.max(2, Math.floor((width * scale) / 2) * 2),
     height: Math.max(2, Math.floor((height * scale) / 2) * 2),
   };
+}
+
+const OVERLAY_NON_NOUNS = new Set([
+  "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "am",
+  "have", "has", "had", "do", "does", "did", "will", "would", "could", "should",
+  "can", "may", "might", "must", "shall", "to", "of", "in", "on", "at", "by",
+  "for", "with", "about", "against", "between", "into", "through", "during",
+  "before", "after", "above", "below", "from", "up", "down", "out", "off",
+  "over", "under", "again", "further", "then", "once", "here", "there", "when",
+  "where", "why", "how", "all", "any", "both", "each", "few", "more", "most",
+  "other", "some", "such", "no", "nor", "not", "only", "own", "same", "so",
+  "than", "too", "very", "just", "that", "this", "these", "those", "what",
+  "which", "who", "whom", "whose", "i", "me", "my", "we", "us", "our", "you",
+  "your", "he", "him", "his", "she", "her", "it", "its", "they", "them", "their",
+  "and", "but", "or", "if", "because", "as", "until", "while", "thats", "that's",
+  "expected", "got", "happened", "went", "saw", "made", "said", "told", "came",
+  "took", "gave", "found", "knew", "thought", "felt", "became", "left", "put",
+  "kept", "let", "began", "seemed", "helped", "showed", "heard", "played", "ran",
+  "moved", "lived", "believed", "brought", "wrote", "sat", "stood", "lost", "paid",
+  "met", "included", "continued", "set", "learned", "changed", "led", "watched",
+  "followed", "stopped", "created", "spoke", "read", "allowed", "added", "spent",
+  "grew", "opened", "walked", "won", "offered", "remembered", "loved", "appeared",
+  "bought", "waited", "served", "died", "sent", "built", "stayed", "fell", "cut",
+  "reached", "killed", "remained", "sad", "happy", "crazy", "wild", "insane",
+  "real", "big", "small", "good", "bad", "best", "worst", "new", "old", "first",
+  "last", "long", "great", "little", "right", "high", "different", "next", "early",
+  "young", "important", "public", "able", "really", "actually", "literally",
+]);
+
+const OVERLAY_NOUN_WHITELIST = new Set([
+  "moment", "moments", "clutch", "clip", "clips", "stream", "streams", "streamer",
+  "chat", "game", "games", "reaction", "ending", "win", "wins", "fail", "fails",
+  "play", "plays", "shot", "shots", "goal", "goals", "car", "cars", "boat", "boats",
+  "man", "men", "woman", "women", "guy", "guys", "girl", "girls", "bro", "dude",
+  "friend", "friends", "team", "boss", "king", "queen", "goat", "karma", "luck",
+  "skill", "aim", "hack", "glitch", "bug", "ban", "scam", "prank", "fight", "race",
+  "crash", "money", "cash", "record", "world", "life", "time", "day", "night",
+  "year", "house", "room", "police", "cop", "cops", "dog", "cat", "food", "water",
+  "fire", "sound", "voice", "face", "eye", "eyes", "hand", "hands", "head", "heart",
+  "mind", "story", "secret", "truth", "lie", "joke", "meme", "video", "music",
+  "song", "part", "reason", "way", "thing", "things", "people", "person", "kid",
+  "kids", "boy", "baby", "wife", "husband", "mom", "dad", "fan", "fans", "viewer",
+  "viewers", "donation", "donos", "sub", "subs", "raid", "lobby", "match", "round",
+  "map", "skin", "loot", "rank", "level", "point", "points", "prize", "bet", "deal",
+  "plan", "idea", "mistake", "surprise", "shock", "drama", "beef", "chaos", "nightmare",
+]);
+
+const OVERLAY_DETERMINERS = new Set([
+  "a", "an", "the", "this", "that", "these", "those", "my", "your", "his", "her",
+  "its", "our", "their", "every", "each", "no",
+]);
+
+const OVERLAY_NON_NOUN_ENDINGS = /(?:ing|ed|ly|est|ful|less|ous|ive|able|ible|ish)$/i;
+const OVERLAY_NOUN_SUFFIXES = /(?:tion|sion|ment|ness|ity|ance|ence|ship|hood|ism|ist|ery|ory|age)$/i;
+
+export function splitOverlayWords(text: string): string[] {
+  return text.trim().split(/\s+/).filter(Boolean);
+}
+
+export function autoHighlightNounIndices(text: string): number[] {
+  const words = splitOverlayWords(text);
+  const indices: number[] = [];
+  const cleans = words.map((raw) =>
+    raw.replace(/^\*|\*$/g, "").replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9']+$/g, ""),
+  );
+  cleans.forEach((clean, idx) => {
+    if (!clean || !/[a-zA-Z]/.test(clean)) return;
+    const lower = clean.toLowerCase();
+    if (OVERLAY_NON_NOUNS.has(lower)) return;
+    // Proper noun (capitalized mid-sentence, or known acronym like GTA/IRL)
+    const isProper = idx > 0 && /^[A-Z][a-zA-Z0-9'-]*$/.test(clean);
+    if (isProper) {
+      indices.push(idx);
+      return;
+    }
+    if (OVERLAY_NOUN_WHITELIST.has(lower) || OVERLAY_NOUN_SUFFIXES.test(lower)) {
+      indices.push(idx);
+      return;
+    }
+    if (OVERLAY_NON_NOUN_ENDINGS.test(lower)) return;
+    const prevLower = idx > 0 ? cleans[idx - 1].toLowerCase() : "";
+    if (OVERLAY_DETERMINERS.has(prevLower) && clean.length >= 3) {
+      indices.push(idx);
+    }
+  });
+  return indices;
+}
+
+export function defaultOverlayY(framing: Framing, srcW: number, srcH: number): number {
+  if (framing.streamFormat === "gaming_split") {
+    return framing.splitRatio ?? 0.3;
+  }
+  if (framing.streamFormat === "gaming_circle" || framing.streamFormat === "gaming_square") {
+    return 0.14;
+  }
+  const out = outputSize({ framing } as EditDocument, srcW || 1920, srcH || 1080);
+  if (framing.fit === "contain" || framing.streamFormat === "vertical_fit") {
+    const fitScale = Math.min(out.width / Math.max(1, srcW), out.height / Math.max(1, srcH)) * Math.max(1, framing.zoom);
+    const fh = srcH * fitScale;
+    const fy = (out.height - fh) * framing.y;
+    const topFrac = fy / out.height;
+    if (topFrac > 0.08) {
+      return Math.round(Math.max(0.08, Math.min(0.45, topFrac - 0.04)) * 100) / 100;
+    }
+  }
+  return 0.14;
 }
 export function frameRect(
   frame: Framing,

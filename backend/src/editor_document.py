@@ -78,12 +78,52 @@ class CaptionStyle(Model):
     template: str = Field(default="default", min_length=1, max_length=50)
 
 
+class OverlayText(Model):
+    enabled: bool = False
+    text: str = Field(default="", max_length=240)
+    font: Literal[
+        "TikTokSans-Regular", "TikTokSans-Bold", "Poppins-ExtraBold", "THEBOLDFONT"
+    ] = "Poppins-ExtraBold"
+    size: int = Field(default=61, ge=18, le=120)
+    color: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
+    bgColor: str = Field(default="#FFFFFF", pattern=r"^#[0-9a-fA-F]{6}$")
+    highlightColor: str = Field(default="#EF4444", pattern=r"^#[0-9a-fA-F]{6}$")
+    highlightedWords: Optional[list[int]] = None
+    style: Literal["plain", "box", "floating", "stroke"] = "box"
+    x: float = Field(default=0.5, ge=0.05, le=0.95)
+    y: float = Field(default=0.30, ge=0.05, le=0.95)
+
+
+class NormalizedRect(Model):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(gt=0, le=1)
+    h: float = Field(gt=0, le=1)
+
+
 class Framing(Model):
-    aspect: Literal["vertical", "square", "original"] = "vertical"
+    aspect: Literal["vertical", "portrait", "square", "landscape", "original"] = "vertical"
     fit: Literal["contain", "cover", "auto"] = "cover"
     zoom: float = Field(default=1, ge=1, le=3)
     x: float = Field(default=0.5, ge=0, le=1)
     y: float = Field(default=0.5, ge=0, le=1)
+    streamFormat: Literal[
+        "auto",
+        "vertical",
+        "gaming_split",
+        "gaming_circle",
+        "gaming_square",
+        "vertical_fit",
+        "vertical_pan",
+        "vertical_split",
+        "original",
+    ] = "auto"
+    camX: float = Field(default=0.5, ge=0, le=1)
+    camY: float = Field(default=0.5, ge=0, le=1)
+    camZoom: float = Field(default=1.0, ge=1, le=5)
+    camCorner: Literal["top_left", "top_right", "bottom_left", "bottom_right"] = "top_right"
+    splitRatio: float = Field(default=0.30, ge=0.20, le=0.50)
+    camBox: Optional[NormalizedRect] = None
 
 
 class Effects(Model):
@@ -213,6 +253,7 @@ class EditDocument(Model):
     muted: bool = False
     # AI headline burned into the top safe area for the first seconds, as generated.
     hookTitle: str = Field(default="", max_length=200)
+    overlayText: Optional[OverlayText] = None
     hookTiming: HookTiming | None = None
     textTransforms: dict[Literal["hook", "captions"], TextTransform] = Field(default_factory=dict)
     captionTransforms: dict[Annotated[str, Field(max_length=300)], CaptionTransform] = Field(default_factory=dict, max_length=5000)
@@ -292,6 +333,10 @@ class RevisionConflict(ValueError):
 def output_size(document: EditDocument, width: int, height: int):
     if document.framing.aspect == "square":
         return 1080, 1080
+    if document.framing.aspect == "portrait":
+        return 1080, 1350
+    if document.framing.aspect == "landscape":
+        return 1920, 1080
     if document.framing.aspect == "vertical":
         return 1080, 1920
     scale = min(1, 1920 / max(width, height))
@@ -745,7 +790,8 @@ def write_ass(
         emphasis_indices=[i for i, w in enumerate(words) if w["highlight"]],
         wrap_lines=True,
         hook_title=(
-            (document.hookTitle.strip() or None) if hook_title is True
+            None if document.overlayText is not None
+            else (document.hookTitle.strip() or None) if hook_title is True
             else (hook_title.strip() or None) if isinstance(hook_title, str) else None
         ),
         caption_placements=placements,
@@ -756,9 +802,156 @@ def write_ass(
     if not written:
         # Nothing to show (no captions or hook title): keep ffmpeg's ass filter valid.
         path.write_text(
-            f"[Script Info]\nScriptType: v4.00+\nPlayResX: {width}\nPlayResY: {height}\n\n[Events]\n"
+            f"[Script Info]\nScriptType: v4.00+\nPlayResX: {width}\nPlayResY: {height}\n\n"
+            "[V4+ Styles]\n"
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+            "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+            "Alignment, MarginL, MarginR, MarginV, Encoding\n\n"
+            "[Events]\n"
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         )
+    if document.overlayText and document.overlayText.enabled and document.overlayText.text.strip():
+        _append_overlay_text_ass(path, document.overlayText, width, height, sum(s.end - s.start for s in document.segments))
+
+
+def _ass_bgr_color(hex_color: str, alpha: int = 0) -> str:
+    h = hex_color.lstrip("#")
+    r, g, b = h[0:2], h[2:4], h[4:6]
+    return f"&H{alpha:02X}{b.upper()}{g.upper()}{r.upper()}"
+
+
+_OVERLAY_NON_NOUNS = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "am",
+    "have", "has", "had", "do", "does", "did", "will", "would", "could", "should",
+    "can", "may", "might", "must", "shall", "to", "of", "in", "on", "at", "by",
+    "for", "with", "about", "against", "between", "into", "through", "during",
+    "before", "after", "above", "below", "from", "up", "down", "out", "off",
+    "over", "under", "again", "further", "then", "once", "here", "there", "when",
+    "where", "why", "how", "all", "any", "both", "each", "few", "more", "most",
+    "other", "some", "such", "no", "nor", "not", "only", "own", "same", "so",
+    "than", "too", "very", "just", "that", "this", "these", "those", "what",
+    "which", "who", "whom", "whose", "i", "me", "my", "we", "us", "our", "you",
+    "your", "he", "him", "his", "she", "her", "it", "its", "they", "them", "their",
+    "and", "but", "or", "if", "because", "as", "until", "while", "thats", "that's",
+    "expected", "got", "happened", "went", "saw", "made", "said", "told", "came",
+    "took", "gave", "found", "knew", "thought", "felt", "became", "left", "put",
+    "kept", "let", "began", "seemed", "helped", "showed", "heard", "played", "ran",
+    "moved", "lived", "believed", "brought", "wrote", "sat", "stood", "lost", "paid",
+    "met", "included", "continued", "set", "learned", "changed", "led", "watched",
+    "followed", "stopped", "created", "spoke", "read", "allowed", "added", "spent",
+    "grew", "opened", "walked", "won", "offered", "remembered", "loved", "appeared",
+    "bought", "waited", "served", "died", "sent", "built", "stayed", "fell", "cut",
+    "reached", "killed", "remained", "sad", "happy", "crazy", "wild", "insane",
+    "real", "big", "small", "good", "bad", "best", "worst", "new", "old", "first",
+    "last", "long", "great", "little", "right", "high", "different", "next", "early",
+    "young", "important", "public", "able", "really", "actually", "literally",
+}
+
+
+_OVERLAY_NOUN_WHITELIST = {
+    "moment", "moments", "clutch", "clip", "clips", "stream", "streams", "streamer",
+    "chat", "game", "games", "reaction", "ending", "win", "wins", "fail", "fails",
+    "play", "plays", "shot", "shots", "goal", "goals", "car", "cars", "boat", "boats",
+    "man", "men", "woman", "women", "guy", "guys", "girl", "girls", "bro", "dude",
+    "friend", "friends", "team", "boss", "king", "queen", "goat", "karma", "luck",
+    "skill", "aim", "hack", "glitch", "bug", "ban", "scam", "prank", "fight", "race",
+    "crash", "money", "cash", "record", "world", "life", "time", "day", "night",
+    "year", "house", "room", "police", "cop", "cops", "dog", "cat", "food", "water",
+    "fire", "sound", "voice", "face", "eye", "eyes", "hand", "hands", "head", "heart",
+    "mind", "story", "secret", "truth", "lie", "joke", "meme", "video", "music",
+    "song", "part", "reason", "way", "thing", "things", "people", "person", "kid",
+    "kids", "boy", "baby", "wife", "husband", "mom", "dad", "fan", "fans", "viewer",
+    "viewers", "donation", "donos", "sub", "subs", "raid", "lobby", "match", "round",
+    "map", "skin", "loot", "rank", "level", "point", "points", "prize", "bet", "deal",
+    "plan", "idea", "mistake", "surprise", "shock", "drama", "beef", "chaos", "nightmare",
+}
+_OVERLAY_DETERMINERS = {
+    "a", "an", "the", "this", "that", "these", "those", "my", "your", "his", "her",
+    "its", "our", "their", "every", "each", "no",
+}
+
+
+def _auto_highlight_noun_indices(raw: str) -> set[int]:
+    import re
+
+    out: set[int] = set()
+    tokens = raw.split()
+    cleans = [re.sub(r"^[^a-zA-Z0-9]+|[^a-zA-Z0-9']+$", "", tok.strip("*")) for tok in tokens]
+    for idx, clean in enumerate(cleans):
+        if not clean or not any(c.isalpha() for c in clean):
+            continue
+        lower = clean.lower()
+        if lower in _OVERLAY_NON_NOUNS:
+            continue
+        if idx > 0 and clean[0].isupper():
+            out.add(idx)
+            continue
+        if lower in _OVERLAY_NOUN_WHITELIST or re.search(r"(tion|sion|ment|ness|ity|ance|ence|ship|hood|ism|ist|ery|ory|age)$", lower):
+            out.add(idx)
+            continue
+        if re.search(r"(ing|ed|ly|est|ful|less|ous|ive|able|ible|ish)$", lower):
+            continue
+        prev_lower = cleans[idx - 1].lower() if idx > 0 else ""
+        if prev_lower in _OVERLAY_DETERMINERS and len(clean) >= 3:
+            out.add(idx)
+    return out
+
+
+def _append_overlay_text_ass(path: Path, overlay: OverlayText, width: int, height: int, duration: float) -> None:
+    """Append the editor's custom OverlayText (plain / box / floating / stroke) to the generated ASS file."""
+    import re
+
+    raw = overlay.text.strip().replace("\r\n", "\n")
+    if not raw:
+        return
+    px = max(16, round(overlay.size * width / 1080))
+    primary = _ass_bgr_color(overlay.color, 0)
+    bg = _ass_bgr_color(overlay.bgColor, 0)
+    hi = _ass_bgr_color(overlay.highlightColor or "#EF4444", 0)
+    hi_set = set(overlay.highlightedWords) if overlay.highlightedWords is not None else _auto_highlight_noun_indices(raw)
+    word_idx = 0
+    out_lines: list[str] = []
+    for line in raw.split("\n"):
+        parts: list[str] = []
+        for w in line.split():
+            clean_w = w.strip("*")
+            if word_idx in hi_set or (w.startswith("*") and w.endswith("*") and len(w) > 2):
+                parts.append(f"{{\\c{hi}&}}{clean_w}{{\\c{primary}&}}")
+            else:
+                parts.append(clean_w)
+            word_idx += 1
+        out_lines.append(" ".join(parts))
+    text = r"\N".join(out_lines)
+    if overlay.style == "box":
+        border_style, outline, shadow, back_color = 3, max(10, round(px * 0.28)), 2, bg
+        outline_color = bg
+    elif overlay.style == "stroke":
+        border_style, outline, shadow, back_color = 1, max(4, round(px * 0.14)), 0, "&H00000000"
+        outline_color = bg
+    elif overlay.style == "floating":
+        border_style, outline, shadow, back_color = 1, 2, max(4, round(px * 0.12)), "&H60000000"
+        outline_color = "&H80000000"
+    else:
+        border_style, outline, shadow, back_color = 1, 1, 1, "&H80000000"
+        outline_color = "&H80000000"
+
+    style_line = (
+        f"Style: OverlayText,{overlay.font},{px},{primary},{primary},{outline_color},{back_color},"
+        f"-1,0,0,0,100,100,0,0,{border_style},{outline},{shadow},5,40,40,20,1"
+    )
+    end_cs = max(10, round((duration + 1.0) * 100))
+    h = end_cs // 360000
+    m = (end_cs // 6000) % 60
+    s = (end_cs // 100) % 60
+    cs = end_cs % 100
+    end_ts = f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+    px_x = round(overlay.x * width)
+    px_y = round(overlay.y * height)
+    dialogue = f"Dialogue: 2,0:00:00.00,{end_ts},OverlayText,,0,0,0,,{{\\pos({px_x},{px_y})}}{text}"
+    content = path.read_text(encoding="utf-8")
+    content = content.replace("[Events]", f"{style_line}\n\n[Events]", 1)
+    content = content.rstrip() + "\n" + dialogue + "\n"
+    path.write_text(content, encoding="utf-8")
 
 
 def run_render(
@@ -944,6 +1137,107 @@ def _fx_render_context(document: EditDocument, *, source: Path, output: Path, as
     )
 
 
+def _crop_chain(
+    sw: int,
+    sh: int,
+    dst_w: int,
+    dst_h: int,
+    ax: float,
+    ay: float,
+    zoom: float,
+    src_box: Optional[NormalizedRect] = None,
+) -> str:
+    prefix = ""
+    eff_w, eff_h = sw, sh
+    if src_box is not None:
+        sbx = max(0, min(sw - 2, round(sw * src_box.x / 2) * 2))
+        sby = max(0, min(sh - 2, round(sh * src_box.y / 2) * 2))
+        sbw = max(2, min(sw - sbx, round(sw * src_box.w / 2) * 2))
+        sbh = max(2, min(sh - sby, round(sh * src_box.h / 2) * 2))
+        if sbw < sw or sbh < sh or sbx > 0 or sby > 0:
+            prefix = f"crop={sbw}:{sbh}:{sbx}:{sby},"
+            eff_w, eff_h = sbw, sbh
+    scale = max(dst_w / eff_w, dst_h / eff_h) * max(1.0, zoom)
+    rw = max(2, round(eff_w * scale / 2) * 2)
+    rh = max(2, round(eff_h * scale / 2) * 2)
+    cw, ch = min(dst_w, rw), min(dst_h, rh)
+    cx = max(0, min(rw - cw, round((rw - cw) * ax)))
+    cy = max(0, min(rh - ch, round((rh - ch) * ay)))
+    return f"{prefix}scale={rw}:{rh}:flags=lanczos,crop={cw}:{ch}:{cx}:{cy},setsar=1"
+
+
+def _stream_compose_geometry(framing: Framing, sw: int, sh: int, width: int, height: int) -> str:
+    """Self-contained filter chain (no input/output labels) matching the live stream preview."""
+    sf = framing.streamFormat
+    if sf == "vertical_fit":
+        bg = _crop_chain(sw, sh, width, height, 0.5, 0.5, 1.0)
+        fit_scale = min(width / sw, height / sh) * max(1.0, framing.zoom)
+        fw = max(2, round(sw * fit_scale / 2) * 2)
+        fh = max(2, round(sh * fit_scale / 2) * 2)
+        fx = round((width - fw) * framing.x)
+        fy = round((height - fh) * framing.y)
+        return (
+            f"split=2[sc_bg0][sc_fg0];"
+            f"[sc_bg0]{bg},boxblur=24:2,eq=brightness=-0.12[sc_bg];"
+            f"[sc_fg0]scale={fw}:{fh}:flags=lanczos,setsar=1[sc_fg];"
+            f"[sc_bg][sc_fg]overlay={fx}:{fy},setsar=1"
+        )
+    if sf in ("gaming_split", "vertical_split"):
+        ratio = 0.5 if sf == "vertical_split" else framing.splitRatio
+        split_h = max(2, min(height - 2, round(height * ratio / 2) * 2))
+        bot_h = height - split_h
+        top = _crop_chain(
+            sw, sh, width, split_h,
+            0.25 if sf == "vertical_split" else framing.camX,
+            0.5 if sf == "vertical_split" else framing.camY,
+            1.0 if sf == "vertical_split" else framing.camZoom,
+            src_box=None if sf == "vertical_split" else framing.camBox,
+        )
+        bot = _crop_chain(
+            sw, sh, width, bot_h,
+            0.75 if sf == "vertical_split" else framing.x,
+            0.5 if sf == "vertical_split" else framing.y,
+            framing.zoom,
+        )
+        return (
+            f"split=2[sc_t0][sc_b0];"
+            f"[sc_t0]{top}[sc_t];"
+            f"[sc_b0]{bot}[sc_b];"
+            f"[sc_t][sc_b]vstack=inputs=2,setsar=1"
+        )
+    # gaming_circle or gaming_square
+    pip_size = max(2, round(width * 0.26 / 2) * 2)
+    mx = round(width * 0.04)
+    my = round(height * 0.045)
+    c = framing.camCorner
+    px = mx if c in ("top_left", "bottom_left") else width - mx - pip_size
+    py = my if c in ("top_left", "top_right") else height - my - pip_size
+    game = _crop_chain(sw, sh, width, height, framing.x, framing.y, framing.zoom)
+    cam = _crop_chain(
+        sw, sh, pip_size, pip_size, framing.camX, framing.camY, framing.camZoom, src_box=framing.camBox
+    )
+    if sf == "gaming_circle":
+        r = pip_size // 2
+        pip = (
+            f"{cam},format=yuva420p,"
+            f"geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':"
+            f"a='if(lte(hypot(X-{r},Y-{r}),{r - 2}),255,if(lte(hypot(X-{r},Y-{r}),{r}),128,0))'"
+        )
+    else:
+        border = 4
+        inner = pip_size - 2 * border
+        cam_inner = _crop_chain(
+            sw, sh, inner, inner, framing.camX, framing.camY, framing.camZoom, src_box=framing.camBox
+        )
+        pip = f"{cam_inner},pad={pip_size}:{pip_size}:{border}:{border}:white@0.9"
+    return (
+        f"split=2[sc_g0][sc_c0];"
+        f"[sc_g0]{game}[sc_g];"
+        f"[sc_c0]{pip}[sc_c];"
+        f"[sc_g][sc_c]overlay={px}:{py},setsar=1"
+    )
+
+
 def render_document(
     directory: Path,
     job_id: str,
@@ -970,18 +1264,27 @@ def render_document(
     # a sub-frame B-roll fragment. Keep the editable draft and its IDs intact.
     document = document.model_copy(update={"segments": continuous_segments(document.segments)})
 
-    base_video = "layout" if document.framing.fit == "auto" and document.framing.aspect == "vertical" and (directory / "layout.mp4").exists() else "clean"
-    source = directory / f"{base_video}.mp4"
+    sf = document.framing.streamFormat
+    use_stream_compose = sf not in ("auto", "vertical", "vertical_pan", "original")
+    if use_stream_compose:
+        base_video = "clean"
+        source = directory / "source_clean.mp4" if (directory / "source_clean.mp4").is_file() else directory / "clean.mp4"
+    else:
+        base_video = "layout" if document.framing.fit == "auto" and document.framing.aspect == "vertical" and (directory / "layout.mp4").exists() else "clean"
+        source = directory / f"{base_video}.mp4"
     sw, sh = _ffprobe_size(source)
     width, height = output_size(document, sw, sh)
     framing, effects = document.framing, document.effects
-    scale = (max if framing.fit == "cover" else min)(
-        width / sw, height / sh
-    ) * framing.zoom
-    rw, rh = max(2, round(sw * scale / 2) * 2), max(2, round(sh * scale / 2) * 2)
-    # Crop overflow and position letterboxing using the same normalized anchor.
-    cw, ch = min(width, rw), min(height, rh)
-    geometry = f"scale={rw}:{rh},crop={cw}:{ch}:{(rw - cw) * framing.x}:{(rh - ch) * framing.y},pad={width}:{height}:{(width - cw) * framing.x}:{(height - ch) * framing.y}:black,setsar=1"
+    if use_stream_compose:
+        geometry = _stream_compose_geometry(framing, sw, sh, width, height)
+    else:
+        scale = (max if framing.fit == "cover" else min)(
+            width / sw, height / sh
+        ) * framing.zoom
+        rw, rh = max(2, round(sw * scale / 2) * 2), max(2, round(sh * scale / 2) * 2)
+        # Crop overflow and position letterboxing using the same normalized anchor.
+        cw, ch = min(width, rw), min(height, rh)
+        geometry = f"scale={rw}:{rh},crop={cw}:{ch}:{(rw - cw) * framing.x}:{(rh - ch) * framing.y},pad={width}:{height}:{(width - cw) * framing.x}:{(height - ch) * framing.y}:black,setsar=1"
     # CSS brightness/contrast use RGB multiplication followed by a midpoint shift.
     gain = effects.brightness / 100 * effects.contrast / 100
     offset = 128 * (1 - effects.contrast / 100)

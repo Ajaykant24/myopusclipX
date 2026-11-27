@@ -1,0 +1,72 @@
+{
+ "name": "story",
+ "preset": "story",
+ "format": "meme",
+ "ratio": "original",
+ "plan": "rules",
+ "counts": {
+  "sfx": 2,
+  "stickers": 1,
+  "zooms": 1,
+  "shakes": 0,
+  "flashes": 0,
+  "music": "mystery_03"
+ },
+ "seconds": {
+  "before": 4.3,
+  "after": 6.7,
+  "extra": 2.4,
+  "per30sClip": 5,
+  "measure": 0.6
+ },
+ "sizeMB": 3.2,
+ "checks": [
+  {
+   "name": "sfx density and spacing",
+   "ok": true,
+   "value": {
+    "momentsPer10s": 1.4,
+    "allowed": 2.6,
+    "tooClose": 0
+   }
+  },
+  {
+   "name": "stickers: safe area, no text / subtitle / face overlap, one at a time",
+   "ok": true,
+   "value": []
+  },
+  {
+   "name": "sfx peaks land on their moment (±40 ms)",
+   "ok": true,
+   "value": [
+    {
+     "id": "impact_light_02",
+     "moment": 8.351,
+     "hitAt": 8.379,
+     "errorMs": 28
+    },
+    {
+     "id": "owner_041",
+     "moment": 10.791,
+     "hitAt": 10.814,
+     "errorMs": 23
+    }
+   ]
+  },
+  {
+   "name": "final loudness -14 LUFS ±1",
+   "ok": true,
+   "value": -14
+  },
+  {
+   "name": "true peak <= -1 dBTP",
+   "ok": true,
+   "value": -1
+  },
+  {
+   "name": "music 6 dB below the voice (±1.5, before ducking)",
+   "ok": true,
+   "value": 6.2
+  }
+ ]
+}

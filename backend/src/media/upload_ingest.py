@@ -15,7 +15,7 @@ that cannot see the file waits for it (``upload_copy_pending``).
 
 from __future__ import annotations
 
-import fcntl
+from .. import fcntl_compat as fcntl
 import hashlib
 import logging
 import os
@@ -69,11 +69,7 @@ def _fsync_file(path: Path) -> None:
     with path.open("rb+") as handle:
         handle.flush()
         os.fsync(handle.fileno())
-    directory = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
+    fcntl.fsync_dir(path.parent)
 
 
 def _write_sidecar(path: Path, reference: str) -> None:

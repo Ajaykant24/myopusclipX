@@ -10,7 +10,7 @@ import asyncio
 from contextvars import ContextVar
 from contextlib import contextmanager
 from functools import wraps
-import fcntl
+from . import fcntl_compat as fcntl
 import hashlib
 import json
 import mimetypes

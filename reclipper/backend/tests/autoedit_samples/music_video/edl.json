@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "clip": {
+  "duration": 24,
+  "fps": 30,
+  "format": "9:16"
+ },
+ "preset": "clean",
+ "intensity": 0.8,
+ "seed": 21,
+ "mood": "clean",
+ "source": "gemini",
+ "music": null,
+ "sfx": [],
+ "stickers": [],
+ "zooms": [],
+ "shakes": [],
+ "flashes": []
+}

@@ -672,15 +672,6 @@ export default function SettingsPage() {
           <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
         </Link>}
 
-        <Link href="/settings/api-keys" className="group flex items-center gap-4 rounded-2xl border bg-background p-5 transition-colors hover:border-foreground/25">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-muted"><Bot className="size-4" /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">{t("links.agentsTitle")}</span>
-            <span className="block text-xs text-muted-foreground">{t("links.agentsDescription")}</span>
-          </span>
-          <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-        </Link>
-
         {socialAccess === true && (
           <Link href="/settings/social" className="group flex items-center gap-4 rounded-2xl border bg-background p-5 transition-colors hover:border-foreground/25">
             <span className="flex size-9 items-center justify-center rounded-lg bg-muted"><Share2 className="size-4" /></span>
@@ -700,13 +691,6 @@ export default function SettingsPage() {
           </span>
           <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
         </Link>
-
-        <Section icon={<Info className="size-4" />} title={t("about.title")} description={t("about.credit")}>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            <a className="underline underline-offset-4" href={GITHUB_URL}>{t("about.repository")}</a>
-            <a className="underline underline-offset-4" href={DEFAULT_SITE_URL}>supoclip.com</a>
-          </div>
-        </Section>
 
         <DeleteAccountSection
           email={session.user.email}

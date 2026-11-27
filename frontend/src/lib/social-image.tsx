@@ -167,13 +167,13 @@ export async function createSocialImageResponse() {
               lineHeight: 1,
             }}
           >
-            Supo
+            Meme
             <span
               style={{
-                color: "#6b6b67",
+                color: "#f97316",
               }}
             >
-              Clip
+              clipper
             </span>
           </div>
 

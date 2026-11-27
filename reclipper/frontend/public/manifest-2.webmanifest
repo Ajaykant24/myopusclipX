@@ -1,0 +1,32 @@
+{
+  "id": "/r2/",
+  "name": "Meme Clipper 2",
+  "short_name": "Meme Clipper 2",
+  "description": "Long videos in, viral short clips out. Clipper and Reclipper in one workspace.",
+  "start_url": "/r2/dashboard",
+  "scope": "/r2/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0807",
+  "theme_color": "#0a0807",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

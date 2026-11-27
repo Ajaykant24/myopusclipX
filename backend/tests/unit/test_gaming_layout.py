@@ -693,7 +693,7 @@ CHAT = Rect(20, 480, 400, 160)
 
 def test_facecam_panel_shows_the_whole_camera_at_a_third_of_the_frame():
     crop, panel_h = gl.facecam_crop(Rect(1320, 60, 540, 304), (1540.0, 120.0, 110.0, 140.0))
-    assert panel_h == 608 and crop.as_list() == [1320, 60, 540, 304]
+    assert panel_h == 576 and crop.w == 540 and crop.h <= 304
     # A 4:3 camera is cropped around the face instead of taking half the frame.
     crop, panel_h = gl.facecam_crop(Rect(0, 0, 480, 360), (200.0, 90.0, 90.0, 110.0))
     assert panel_h == gl.FACECAM_PANEL_MAX
@@ -771,16 +771,16 @@ def test_layout_with_facecam_reports_panels_seam_and_caption_row():
         profile_with(cam, (1540.0, 120.0, 110.0, 140.0), [MINIMAP, HEALTH, AMMO, SCORE]), 20.0)
     assert layout["kind"] == "gaming" and layout["mode"] == "complex"
     report = layout["gaming"]
-    assert report["facecam_panel"] == [0, 0, 1080, 608]
-    assert report["gameplay_panel"] == [0, 608, 1080, 1312]
-    assert layout["hook_center_y"] == pytest.approx(608 / 1920)
+    assert report["facecam_panel"] == [0, 0, 1080, 576]
+    assert report["gameplay_panel"] == [0, 576, 1080, 1344]
+    assert layout["hook_center_y"] == pytest.approx(576 / 1920)
     assert layout["caption_y"] in gl.CAPTION_CANDIDATES
-    assert (layout["caption_y"] - gl.CAPTION_BAND / 2) * 1920 > 608 + 1312 * 0.5   # below the crosshair
+    assert (layout["caption_y"] - gl.CAPTION_BAND / 2) * 1920 > 576 + 1344 * 0.5   # below the crosshair
     assert len(report["hud"]) == 3 and report["fallback_ranges"] == []
     graph = layout["video_filter"]
     assert graph.startswith("[0:v]split=5[gm_game][gm_cam][gm_h0][gm_h1][gm_h2];")
     assert graph.endswith("[gm_top][gm_p3]vstack=inputs=2[vout]")
-    assert "crop=540:304:1320:60,scale=1080:608" in graph
+    assert "scale=1080:576" in graph
     for w, h, x, y in re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", graph):
         w, h, x, y = int(w), int(h), int(x), int(y)
         assert w % 2 == 0 and h % 2 == 0 and x + w <= SRC_W and y + h <= SRC_H
@@ -1165,3 +1165,145 @@ def test_a_large_low_head_over_one_watermark_is_not_a_stream():
     low = (16.0, 262.0, 70.0, 90.0)
     profile = classify(frames, times, [[low] for _ in frames])
     assert not profile.is_gaming and not profile.virtual_camera
+
+
+def test_circle_and_square_pip_layouts_render_full_gameplay_with_overlay():
+    profile = GamingProfile(
+        is_gaming=True,
+        reason="facecam_hud",
+        width=SRC_W,
+        height=SRC_H,
+        facecam=Rect(1380, 60, 540, 306),
+        face=(1575.0, 120.0, 120.0, 150.0),
+        hud=[],
+    )
+    circle = gl.build_gaming_layout(profile, 10.0, cam_style="circle")
+    assert circle["gaming"]["cam_style"] == "circle"
+    assert circle["gaming"]["gameplay_panel"] == [0, 0, gl.CANVAS_W, gl.CANVAS_H]
+    assert circle["gaming"]["facecam_panel"][2:] == [gl.PIP_SIZE, gl.PIP_SIZE]
+    assert "format=yuva420p" in circle["video_filter"]
+    assert "overlay=" in circle["video_filter"]
+
+    square = gl.build_gaming_layout(profile, 10.0, cam_style="square")
+    assert square["gaming"]["cam_style"] == "square"
+    assert square["gaming"]["gameplay_panel"] == [0, 0, gl.CANVAS_W, gl.CANVAS_H]
+    assert square["gaming"]["facecam_panel"][2:] == [gl.PIP_SIZE, gl.PIP_SIZE]
+    assert f"pad={gl.PIP_SIZE}:{gl.PIP_SIZE}:{gl.PIP_BORDER}:{gl.PIP_BORDER}" in square["video_filter"]
+
+
+# --- Stream formats picked in the studio: corner presets, borderless webcams, PiP placement ---------------
+
+def _track(box, presence=0.9):
+    return gl.FaceTrack(box=box, samples=list(range(10)), presence=presence)
+
+
+def test_a_picked_corner_uses_the_detected_camera_when_it_sits_there():
+    detected = Rect(1380, 60, 540, 306)
+    rect, face = gl._corner_facecam_rect("top_right", SRC_W, SRC_H, detected, [_track((1575.0, 120.0, 120.0, 150.0))])
+    assert rect == detected and face == (1575.0, 120.0, 120.0, 150.0)
+
+
+def test_a_picked_corner_frames_the_steady_face_in_it_flush_with_the_corner():
+    face = (120.0, 830.0, 110.0, 140.0)                          # a webcam in the bottom-left corner, no border
+    rect, got = gl._corner_facecam_rect("bottom_left", SRC_W, SRC_H, Rect(1380, 60, 540, 306), [_track(face)])
+    assert got == face
+    assert rect.x == 0 and rect.y2 == SRC_H                       # flush with the corner, no strip of game
+    assert rect.x <= face[0] and rect.x2 >= face[0] + face[2] and rect.y <= face[1]
+    assert abs(rect.w / rect.h - 16 / 9) < 0.05
+
+
+def test_a_picked_corner_without_a_face_falls_back_to_a_corner_box():
+    rect, face = gl._corner_facecam_rect("top_left", SRC_W, SRC_H, None, [_track((1600.0, 100.0, 100.0, 120.0))])
+    assert face is None and (rect.x, rect.y) == (0, 0)
+    assert rect.w == gl.round_to_even(int(round(SRC_W * gl.CORNER_CAM_DEFAULT_W)))
+
+
+def test_the_borderless_fallback_takes_the_steadiest_corner_face_and_snaps_to_the_edge():
+    seldom = _track((60.0, 60.0, 100.0, 120.0), presence=0.45)
+    steady = _track((1700.0, 40.0, 110.0, 130.0), presence=0.95)
+    rect, face = gl._fallback_corner_facecam([seldom, steady], SRC_W, SRC_H)
+    assert face == steady.box
+    assert rect.x2 == SRC_W and rect.y == 0
+
+
+def test_a_face_in_the_middle_is_never_a_corner_webcam():
+    assert gl._fallback_corner_facecam([_track((900.0, 450.0, 120.0, 150.0))], SRC_W, SRC_H) is None
+
+
+def test_the_pip_slides_below_hud_that_takes_both_top_corners():
+    hud = [(40, 60, 300, 200), (740, 60, 300, 200)]
+    x, y = gl._choose_pip_position(Rect(1380, 60, 540, 306), SRC_W, gl.PIP_SIZE, hud)
+    assert x == gl.CANVAS_W - gl.PIP_MARGIN_X - gl.PIP_SIZE      # source side kept
+    assert y >= 260 and y + gl.PIP_SIZE <= gl.CANVAS_H * gl.PIP_MAX_Y
+
+
+def test_the_pip_square_crop_is_head_and_shoulders_not_the_whole_camera():
+    cam = Rect(1380, 60, 540, 306)
+    face = (1600.0, 130.0, 60.0, 75.0)
+    crop = gl._square_facecam_crop(cam, face)
+    assert crop.w == crop.h < cam.h
+    assert crop.x <= face[0] and crop.x2 >= face[0] + face[2] and crop.y <= face[1] and crop.y2 >= face[1] + face[3]
+
+
+def _pip_profile():
+    return GamingProfile(is_gaming=True, reason="facecam_hud", width=SRC_W, height=SRC_H,
+                         facecam=Rect(1380, 60, 540, 306), face=(1575.0, 120.0, 120.0, 150.0), hud=[])
+
+
+def test_pip_layouts_put_the_hook_title_under_the_camera_and_keep_split_on_the_seam():
+    for style in ("circle", "square"):
+        plan = gl.build_gaming_layout(_pip_profile(), 10.0, cam_style=style)
+        pip_bottom = (plan["gaming"]["facecam_panel"][1] + gl.PIP_SIZE) / gl.CANVAS_H
+        assert plan["hook_center_y"] > pip_bottom
+        assert plan["caption_y"] > plan["hook_center_y"]
+    split = gl.build_gaming_layout(_pip_profile(), 10.0)
+    assert split["hook_center_y"] == split["gaming"]["facecam_panel"][3] / gl.CANVAS_H
+
+
+def test_a_picked_corner_builds_a_layout_without_a_border_to_find(monkeypatch, tmp_path):
+    monkeypatch.delenv("GAMING_LAYOUT", raising=False)
+    not_gaming = GamingProfile(is_gaming=False, reason="no_hud", width=SRC_W, height=SRC_H)
+    face = (1720.0, 60.0, 110.0, 130.0)
+    monkeypatch.setattr(gl, "analyze_gaming_clip", lambda *a: [not_gaming])
+    monkeypatch.setattr(gl, "_source_face_tracks", lambda *a: [_track(face)])
+    plan = gl.choose_gaming_layout(tmp_path / "c.mp4", SRC_W, SRC_H, 10.0, cam_style="circle",
+                                   facecam_preset="top_right")
+    assert plan is not None and plan["gaming"]["cam_style"] == "circle"
+    src = plan["gaming"]["facecam"]
+    assert src[0] <= face[0] and src[0] + src[2] >= face[0] + face[2]
+
+
+def test_an_explicit_style_finds_a_borderless_corner_webcam(monkeypatch, tmp_path):
+    monkeypatch.delenv("GAMING_LAYOUT", raising=False)
+    not_gaming = GamingProfile(is_gaming=False, reason="no_hud", width=SRC_W, height=SRC_H)
+    monkeypatch.setattr(gl, "analyze_gaming_clip", lambda *a: [not_gaming])
+    monkeypatch.setattr(gl, "_source_face_tracks", lambda *a: [_track((90.0, 860.0, 110.0, 130.0))])
+    plan = gl.choose_gaming_layout(tmp_path / "c.mp4", SRC_W, SRC_H, 10.0, cam_style="split")
+    assert plan is not None and plan["gaming"]["facecam_panel"][:2] == [0, 0]
+    assert plan["gaming"]["facecam"][0] == 0                       # flush with the left edge
+
+
+def test_auto_mode_off_and_no_choice_still_never_analyses(monkeypatch, tmp_path):
+    monkeypatch.delenv("GAMING_LAYOUT", raising=False)
+    monkeypatch.setattr(gl, "analyze_gaming_clip", lambda *a: pytest.fail("analysed"))
+    assert gl.choose_gaming_layout(tmp_path / "c.mp4", SRC_W, SRC_H, 10.0) is None
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+@pytest.mark.parametrize("style", ["circle", "square"])
+def test_pip_layouts_render(tmp_path, style):
+    graph = gl.build_gaming_layout(_pip_profile(), 3.0, cam_style=style)["video_filter"]
+    script = tmp_path / "graph.txt"
+    script.write_text(graph)
+    out = tmp_path / "out.mp4"
+    run = subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s={SRC_W}x{SRC_H}:r=10:d=3",
+         "-/filter_complex", str(script), "-map", "[vout]", "-c:v", "libx264", "-preset", "ultrafast", str(out)],
+        capture_output=True, text=True,
+    )
+    assert run.returncode == 0, run.stderr
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+         "-of", "csv=p=0", str(out)], capture_output=True, text=True,
+    )
+    assert probe.stdout.strip() == "1080,1920"

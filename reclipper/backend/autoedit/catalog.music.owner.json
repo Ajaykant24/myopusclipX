@@ -1,0 +1,19 @@
+[
+ {
+  "id": "owner_funny_sneaky_01",
+  "file": "music/owner_funny_sneaky_01.mp3",
+  "mood": "funny",
+  "moods": [
+   "funny",
+   "sneaky"
+  ],
+  "energy": 2,
+  "bpm": null,
+  "loopable": false,
+  "duration": 40.03,
+  "lufs": -18.0,
+  "peak_db": -1.7,
+  "license": "owner-supplied (the owner confirmed these files are free to use)",
+  "source": "funny_sneaky_1.mp3"
+ }
+]

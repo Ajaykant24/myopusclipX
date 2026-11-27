@@ -1,0 +1,60 @@
+{
+ "version": 2,
+ "clip": {
+  "duration": 17.77,
+  "fps": 30,
+  "format": "9:16"
+ },
+ "preset": "funny",
+ "intensity": 0.8,
+ "seed": 21,
+ "mood": "funny",
+ "source": "gemini",
+ "music": {
+  "track_id": "owner_funny_sneaky_01",
+  "start": 0,
+  "gain_db": -14,
+  "duck": true,
+  "fade_in": 0.3,
+  "fade_out": 1
+ },
+ "sfx": [
+  {
+   "t": 1.641,
+   "id": "pop_02",
+   "gain_db": 0,
+   "anchor": "word:2"
+  },
+  {
+   "t": 6.641,
+   "id": "owner_041",
+   "gain_db": 0,
+   "anchor": "word:12"
+  },
+  {
+   "t": 14.291,
+   "id": "boing_02",
+   "gain_db": 0,
+   "anchor": "word:30"
+  }
+ ],
+ "stickers": [],
+ "zooms": [
+  {
+   "t": 1.641,
+   "to": 1.11,
+   "in": 0.12,
+   "hold": 0.25,
+   "out": 0.4
+  },
+  {
+   "t": 6.641,
+   "to": 1.11,
+   "in": 0.12,
+   "hold": 0.25,
+   "out": 0.4
+  }
+ ],
+ "shakes": [],
+ "flashes": []
+}

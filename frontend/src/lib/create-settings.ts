@@ -3,7 +3,16 @@ import { isWorkflow, type Workflow, type WorkflowSettingValue } from "@/lib/work
 import { parseEditStylePreference } from "@/lib/fx/edit-style-request";
 import type { EditStyle } from "@/lib/fx/core/types";
 
-export const OUTPUT_FORMATS = ["vertical", "vertical_fit", "vertical_pan", "vertical_split", "original"] as const;
+export const OUTPUT_FORMATS = [
+  "vertical",
+  "vertical_fit",
+  "vertical_pan",
+  "vertical_split",
+  "gaming_split",
+  "gaming_circle",
+  "gaming_square",
+  "original",
+] as const;
 export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 export const LENGTH_WORKFLOWS = ["series", "recap", "trailer"] as const;
 export type LengthWorkflow = (typeof LENGTH_WORKFLOWS)[number];

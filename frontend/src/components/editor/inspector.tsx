@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  Type,
   Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -35,13 +36,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   DEFAULT_EFFECTS,
+  autoHighlightNounIndices,
   captionAt,
   captionKey,
   captionTransform,
   clamp,
+  defaultOverlayY,
   outputSize,
   replaceWords,
   setCaptionVisualSize,
+  splitOverlayWords,
   textTransform,
   uid,
   type EditDocument,
@@ -58,10 +62,11 @@ import { editorMessage, Field, Panel, Range, Section } from "./studio-ui";
 import { BRollPanel } from "./broll-panel";
 import { CaptionTemplatePicker } from "./caption-template-picker";
 import { FxLookControls, FxPanel, storedStyle, useFxEditor } from "./fx-panel";
-export type InspectorTab = "captions" | "framing" | "broll" | "audio" | "effects" | "edits";
+export type InspectorTab = "captions" | "overlay" | "framing" | "broll" | "audio" | "effects" | "edits";
 
 const TABS = [
   ["captions", Captions],
+  ["overlay", Type],
   ["framing", Crop],
   ["broll", Clapperboard],
   ["audio", Volume2],
@@ -116,6 +121,616 @@ function SwitchRow({
       </Label>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
+  );
+}
+
+const EDITOR_FORMAT_OPTIONS = [
+  { value: "auto", label: "Auto" },
+  { value: "gaming_split", label: "Stream Split (30/70)" },
+  { value: "gaming_circle", label: "Stream Circle" },
+  { value: "gaming_square", label: "Stream Square" },
+  { value: "vertical_fit", label: "Full frame" },
+  { value: "vertical_split", label: "Split 50/50" },
+  { value: "vertical_pan", label: "Speaker pan" },
+  { value: "original", label: "Original" },
+] as const;
+
+const FACECAM_CORNER_OPTIONS = [
+  { value: "top_left", label: "Top Left" },
+  { value: "top_right", label: "Top Right" },
+  { value: "bottom_left", label: "Bottom Left" },
+  { value: "bottom_right", label: "Bottom Right" },
+] as const;
+
+const OVERLAY_STYLES = [
+  { value: "plain", label: "Plain" },
+  { value: "box", label: "Box" },
+  { value: "floating", label: "Floating" },
+  { value: "stroke", label: "Stroke" },
+] as const;
+
+const CORNER_CAM_BOXES: Record<
+  NonNullable<EditDocument["framing"]["camCorner"]>,
+  NonNullable<EditDocument["framing"]["camBox"]>
+> = {
+  top_left: { x: 0.02, y: 0.03, w: 0.25, h: 0.28 },
+  top_right: { x: 0.73, y: 0.03, w: 0.25, h: 0.28 },
+  bottom_left: { x: 0.02, y: 0.69, w: 0.25, h: 0.28 },
+  bottom_right: { x: 0.73, y: 0.69, w: 0.25, h: 0.28 },
+};
+
+function StreamLayoutControl({
+  endpoint,
+  asset,
+  doc,
+  update,
+}: {
+  endpoint: string;
+  asset: EditorState;
+  doc: EditDocument;
+  update: (change: (doc: EditDocument) => EditDocument, group?: string) => void;
+  onUpdated?: () => void;
+}) {
+  const [detecting, setDetecting] = useState(false);
+  const [detectedCam, setDetectedCam] = useState(
+    asset.streamRegions?.facecam ?? null,
+  );
+  const currentFormat =
+    doc.framing.streamFormat ??
+    (doc.framing.aspect === "original" ? "original" : asset.outputFormat ?? "auto");
+  const currentCorner = doc.framing.camCorner ?? "top_right";
+  const isStreamCam =
+    currentFormat === "gaming_split" ||
+    currentFormat === "gaming_circle" ||
+    currentFormat === "gaming_square";
+
+  const detectCamBox = async (force = false) => {
+    setDetecting(true);
+    try {
+      const res = await fetch(
+        `${endpoint}/stream-regions${force ? "?force=true" : ""}`,
+        { credentials: "include" },
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          facecam?: EditDocument["framing"]["camBox"];
+        };
+        if (data.facecam) {
+          setDetectedCam(data.facecam);
+          update(
+            (d) => ({
+              ...d,
+              framing: {
+                ...d.framing,
+                camBox: data.facecam,
+                camX: 0.5,
+                camY: 0.5,
+                camZoom: 1,
+              },
+            }),
+            "cam-detect",
+          );
+        }
+      }
+    } catch {
+      // Ignore transient network errors; user can retry or pick a corner preset
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const selectFormat = (nextFormat: string) => {
+    const sf = nextFormat as NonNullable<EditDocument["framing"]["streamFormat"]>;
+    const aspect = sf === "original" ? "original" : "vertical";
+    const fit =
+      sf === "auto"
+        ? asset.hasLayout
+          ? "auto"
+          : "cover"
+        : sf === "vertical_fit"
+          ? "contain"
+          : "cover";
+    const needsCamDetect =
+      (sf === "gaming_split" || sf === "gaming_circle" || sf === "gaming_square") &&
+      !doc.framing.camBox &&
+      !(detectedCam ?? asset.streamRegions?.facecam);
+    update((d) => {
+      const knownCamBox =
+        d.framing.camBox ?? detectedCam ?? asset.streamRegions?.facecam ?? null;
+      const resetCam = !d.framing.camBox && knownCamBox !== null;
+      const nextFraming: EditDocument["framing"] = {
+        ...d.framing,
+        streamFormat: sf,
+        aspect,
+        fit,
+        ...(knownCamBox ? { camBox: knownCamBox } : {}),
+        camX: resetCam ? 0.5 : (d.framing.camX ?? (knownCamBox ? 0.5 : 0.84)),
+        camY: resetCam ? 0.5 : (d.framing.camY ?? (knownCamBox ? 0.5 : 0.16)),
+        camZoom: resetCam ? 1 : (d.framing.camZoom ?? (knownCamBox ? 1 : 2.2)),
+        camCorner: d.framing.camCorner ?? "top_right",
+        splitRatio: d.framing.splitRatio ?? 0.3,
+      };
+      const overlay = d.overlayText;
+      const nextOverlay = overlay
+        ? {
+            ...overlay,
+            y: defaultOverlayY(nextFraming, asset.width, asset.height),
+          }
+        : undefined;
+      return {
+        ...d,
+        framing: nextFraming,
+        ...(nextOverlay ? { overlayText: nextOverlay } : {}),
+      };
+    });
+    if (needsCamDetect) {
+      void detectCamBox(false);
+    }
+  };
+
+  return (
+    <Section
+      title="Stream & clip format"
+      description="Live preview updates instantly. Drag top/PiP for streamer cam, or main area for gameplay."
+    >
+      <Field label="Layout format">
+        <div className="grid grid-cols-2 gap-1.5">
+          {EDITOR_FORMAT_OPTIONS.map((opt) => {
+            const active = currentFormat === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => selectFormat(opt.value)}
+                className={cn(
+                  "rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-accent",
+                  active && "border-primary bg-primary/10 text-primary ring-1 ring-primary",
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+      {isStreamCam && (
+        <>
+          <Field label="Streamer webcam crop">
+            <div className="space-y-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full"
+                disabled={detecting}
+                onClick={() => void detectCamBox(true)}
+              >
+                {detecting ? "Detecting streamer cam..." : "Auto-detect streamer cam"}
+              </Button>
+              <div className="grid grid-cols-2 gap-1.5">
+                {FACECAM_CORNER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      update(
+                        (d) => ({
+                          ...d,
+                          framing: {
+                            ...d.framing,
+                            camBox: CORNER_CAM_BOXES[opt.value],
+                            camX: 0.5,
+                            camY: 0.5,
+                            camZoom: 1,
+                          },
+                        }),
+                        "cam-box-corner",
+                      )
+                    }
+                    className="rounded-md border px-2 py-1 text-center text-[11px] font-medium transition-colors hover:bg-accent"
+                  >
+                    Cam: {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Field>
+          {currentFormat === "gaming_split" && (
+            <Range
+              label="Streamer top height"
+              min={20}
+              max={50}
+              step={1}
+              value={Math.round((doc.framing.splitRatio ?? 0.3) * 100)}
+              unit="%"
+              onChange={(pct) =>
+                update(
+                  (d) => ({
+                    ...d,
+                    framing: { ...d.framing, splitRatio: pct / 100 },
+                  }),
+                  "split-ratio",
+                )
+              }
+            />
+          )}
+          {(currentFormat === "gaming_circle" || currentFormat === "gaming_square") && (
+            <Field label="PiP corner">
+              <div className="grid grid-cols-2 gap-1.5">
+                {FACECAM_CORNER_OPTIONS.map((opt) => {
+                  const active = currentCorner === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        update((d) => ({
+                          ...d,
+                          framing: { ...d.framing, camCorner: opt.value },
+                        }))
+                      }
+                      className={cn(
+                        "rounded-md border px-2 py-1.5 text-center text-[11px] font-medium transition-colors hover:bg-accent",
+                        active && "border-primary bg-primary/10 text-primary ring-1 ring-primary",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+          )}
+          <Range
+            label="Streamer cam zoom"
+            min={1}
+            max={5}
+            step={0.05}
+            value={doc.framing.camZoom ?? (doc.framing.camBox ? 1 : 2.2)}
+            unit="×"
+            onChange={(camZoom) =>
+              update(
+                (d) => ({ ...d, framing: { ...d.framing, camZoom } }),
+                "cam-zoom",
+              )
+            }
+          />
+          <Range
+            label="Streamer cam X"
+            min={0}
+            max={100}
+            value={(doc.framing.camX ?? (doc.framing.camBox ? 0.5 : 0.84)) * 100}
+            unit="%"
+            onChange={(x) =>
+              update(
+                (d) => ({ ...d, framing: { ...d.framing, camX: x / 100 } }),
+                "cam-pos",
+              )
+            }
+          />
+          <Range
+            label="Streamer cam Y"
+            min={0}
+            max={100}
+            value={(doc.framing.camY ?? (doc.framing.camBox ? 0.5 : 0.16)) * 100}
+            unit="%"
+            onChange={(y) =>
+              update(
+                (d) => ({ ...d, framing: { ...d.framing, camY: y / 100 } }),
+                "cam-pos",
+              )
+            }
+          />
+        </>
+      )}
+    </Section>
+  );
+}
+
+const HIGHLIGHT_PRESETS = [
+  { label: "Coral Red", color: "#FF4D4D" },
+  { label: "Sunny Yellow", color: "#FBBF24" },
+  { label: "Tangerine", color: "#FF7A1A" },
+  { label: "Sky Blue", color: "#38BDF8" },
+  { label: "Lavender", color: "#A78BFA" },
+  { label: "Mint", color: "#34D399" },
+] as const;
+
+function OverlayTextControl({
+  asset,
+  doc,
+  update,
+}: {
+  asset: EditorState;
+  doc: EditDocument;
+  update: (change: (doc: EditDocument) => EditDocument, group?: string) => void;
+}) {
+  const defaultY = defaultOverlayY(doc.framing, asset.width, asset.height);
+  const seededText = doc.hookTitle?.trim() ?? "";
+  const overlay = doc.overlayText ?? {
+    enabled: seededText.length > 0,
+    text: seededText,
+    font: doc.captions.font,
+    size: 61,
+    color: "#000000",
+    bgColor: "#FFFFFF",
+    highlightColor: "#FF4D4D",
+    style: "box" as const,
+    x: 0.5,
+    y: defaultY,
+  };
+
+  const words = splitOverlayWords(overlay.text);
+  const effectiveHighlighted =
+    overlay.highlightedWords !== undefined
+      ? overlay.highlightedWords
+      : autoHighlightNounIndices(overlay.text);
+  const highlightedSet = new Set(effectiveHighlighted);
+
+  const isLightHex = (hex: string) => {
+    const clean = hex.replace("#", "");
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.72;
+  };
+
+  const patch = (
+    changes: Partial<NonNullable<EditDocument["overlayText"]>>,
+    group?: string,
+  ) =>
+    update(
+      (d) => {
+        const cur = d.overlayText ?? overlay;
+        const nextStyle = changes.style ?? cur.style;
+        let nextBg = changes.bgColor ?? cur.bgColor;
+        if (changes.bgColor === undefined && changes.style !== undefined && changes.style !== cur.style) {
+          if (nextStyle === "stroke" && isLightHex(cur.bgColor)) {
+            nextBg = "#000000";
+          } else if (nextStyle === "box" && !isLightHex(cur.bgColor) && cur.bgColor.toUpperCase() === "#000000") {
+            nextBg = "#FFFFFF";
+          }
+        }
+        let nextColor = changes.color ?? cur.color;
+        if (changes.color === undefined && (changes.style !== undefined || (changes.bgColor !== undefined && nextStyle === "box"))) {
+          const isAutoColor = ["#000000", "#111111", "#FFFFFF", "#ffffff"].includes(cur.color);
+          if (isAutoColor) {
+            if (nextStyle === "box" && isLightHex(nextBg)) {
+              nextColor = "#000000";
+            } else {
+              nextColor = "#FFFFFF";
+            }
+          }
+        }
+        return {
+          ...d,
+          ...(d.hookTitle ? { hookTitle: "" } : {}),
+          overlayText: {
+            ...cur,
+            ...changes,
+            bgColor: nextBg,
+            color: nextColor,
+          },
+        };
+      },
+      group,
+    );
+
+  const toggleWordHighlight = (idx: number) => {
+    const next = new Set(effectiveHighlighted);
+    if (next.has(idx)) next.delete(idx);
+    else next.add(idx);
+    patch({ highlightedWords: [...next].sort((a, b) => a - b) }, "overlay-words");
+  };
+
+  return (
+    <Section
+      title="Overlay text"
+      description="Hook / title overlay placed on the stream seam or anywhere on the clip."
+      action={
+        <Switch
+          aria-label="Enable overlay text"
+          checked={overlay.enabled}
+          onCheckedChange={(enabled) => patch({ enabled })}
+        />
+      }
+    >
+      {overlay.enabled && (
+        <div className="space-y-3">
+          <Field label="Text">
+            <Textarea
+              rows={2}
+              value={overlay.text}
+              placeholder="That's not what Speed expected"
+              onChange={(e) => patch({ text: e.target.value }, "overlay-text")}
+            />
+          </Field>
+          {words.length > 0 && (
+            <Field label="Highlight words (tap to toggle)">
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {words.map((word, idx) => {
+                    const active = highlightedSet.has(idx);
+                    const clean = word.replace(/^\*|\*$/g, "");
+                    return (
+                      <button
+                        key={`${idx}-${clean}`}
+                        type="button"
+                        onClick={() => toggleWordHighlight(idx)}
+                        className={cn(
+                          "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
+                          active
+                            ? "border-primary bg-primary/15 text-primary ring-1 ring-primary/40"
+                            : "border-border bg-background text-foreground hover:bg-accent",
+                        )}
+                        style={
+                          active
+                            ? {
+                                color: overlay.highlightColor ?? "#EF4444",
+                                borderColor: overlay.highlightColor ?? "#EF4444",
+                              }
+                            : undefined
+                        }
+                      >
+                        {clean}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {HIGHLIGHT_PRESETS.map((preset) => {
+                      const active =
+                        (overlay.highlightColor ?? "#EF4444").toUpperCase() ===
+                        preset.color;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          title={preset.label}
+                          aria-label={`Highlight ${preset.label}`}
+                          onClick={() =>
+                            patch({ highlightColor: preset.color }, "overlay-hi")
+                          }
+                          className={cn(
+                            "size-5 rounded-full border transition-transform hover:scale-110",
+                            active && "ring-2 ring-foreground ring-offset-1",
+                          )}
+                          style={{ backgroundColor: preset.color }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() =>
+                      patch({ highlightedWords: undefined }, "overlay-words")
+                    }
+                  >
+                    Auto nouns
+                  </Button>
+                </div>
+              </div>
+            </Field>
+          )}
+          <Field label="Style">
+            <div className="grid grid-cols-4 gap-1.5">
+              {OVERLAY_STYLES.map((opt) => {
+                const active = overlay.style === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => patch({ style: opt.value })}
+                    className={cn(
+                      "rounded-md border px-2 py-1.5 text-center text-[11px] font-medium transition-colors hover:bg-accent",
+                      active && "border-primary bg-primary/10 text-primary ring-1 ring-primary",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+          <Field label="Font">
+            <Select
+              value={overlay.font}
+              onValueChange={(font) =>
+                patch({ font: font as NonNullable<EditDocument["overlayText"]>["font"] })
+              }
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Poppins-ExtraBold">Poppins ExtraBold</SelectItem>
+                <SelectItem value="TikTokSans-Bold">TikTok Sans Bold</SelectItem>
+                <SelectItem value="TikTokSans-Regular">TikTok Sans Regular</SelectItem>
+                <SelectItem value="THEBOLDFONT">THE BOLD FONT</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <div className="grid grid-cols-3 gap-2">
+            <ColorField
+              label="Text color"
+              inputLabel="Overlay text color"
+              value={overlay.color}
+              onChange={(color) => patch({ color }, "overlay-color")}
+            />
+            <ColorField
+              label={overlay.style === "stroke" ? "Stroke color" : "Box color"}
+              inputLabel="Overlay accent color"
+              value={overlay.bgColor}
+              onChange={(bgColor) => patch({ bgColor }, "overlay-bg")}
+            />
+            <ColorField
+              label="Highlight"
+              inputLabel="Overlay highlight color"
+              value={overlay.highlightColor ?? "#EF4444"}
+              onChange={(highlightColor) => patch({ highlightColor }, "overlay-hi")}
+            />
+          </div>
+          <Range
+            label="Text size"
+            min={18}
+            max={110}
+            value={overlay.size}
+            unit="px"
+            onChange={(size) => patch({ size }, "overlay-size")}
+          />
+          <Range
+            label="Horizontal position"
+            min={5}
+            max={95}
+            value={Math.round(overlay.x * 100)}
+            unit="%"
+            onChange={(pct) => patch({ x: pct / 100 }, "overlay-pos")}
+          />
+          <Range
+            label="Vertical position"
+            min={5}
+            max={95}
+            value={Math.round(overlay.y * 100)}
+            unit="%"
+            onChange={(pct) => patch({ y: pct / 100 }, "overlay-pos")}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex-1 text-xs"
+              onClick={() =>
+                patch({
+                  x: 0.5,
+                  y: defaultOverlayY(doc.framing, asset.width, asset.height),
+                })
+              }
+            >
+              {doc.framing.streamFormat === "gaming_split"
+                ? "Snap to 30% seam"
+                : "Auto position"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex-1 text-xs"
+              onClick={() =>
+                patch({ color: "#000000", bgColor: "#FFFFFF", style: "box" })
+              }
+            >
+              White box
+            </Button>
+          </div>
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -204,12 +819,12 @@ export function Inspector({
         className="gap-0 lg:min-h-0 lg:flex-1"
       >
         <div className="p-2">
-          <TabsList className={cn("grid w-full rounded-xl bg-stone-100 p-1 group-data-[orientation=horizontal]/tabs:h-auto dark:bg-stone-900", tabs.length === 6 ? "grid-cols-6" : "grid-cols-5")}>
+          <TabsList className={cn("grid w-full rounded-xl bg-stone-100 p-1 group-data-[orientation=horizontal]/tabs:h-auto dark:bg-stone-900", tabs.length === 7 ? "grid-cols-7" : tabs.length === 6 ? "grid-cols-6" : "grid-cols-5")}>
             {tabs.map(([id, Icon]) => {
               const trigger = {
                 value: id,
-                className: "h-auto min-w-0 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-[11px] text-muted-foreground data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_rgb(0_0_0/0.08)]",
-                children: <><Icon />{t(`tabs.${id}`)}</>,
+                className: "h-auto min-w-0 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-[10px] text-muted-foreground data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_rgb(0_0_0/0.08)]",
+                children: <><Icon />{id === "overlay" ? "Overlay" : t(`tabs.${id}`)}</>,
               };
               // The studio tour opens the Edits tab and points at its trigger.
               return id === "edits"
@@ -433,21 +1048,6 @@ export function Inspector({
                   {applying ? t("captions.applying") : t("captions.applyAll")}
                 </Button>
               </div>
-            </Section>
-            <Section
-              title={t("captions.hookTitle")}
-              description={t("captions.hookDescription")}
-            >
-              <Input
-                aria-label={t("captions.hookTitle")}
-                maxLength={200}
-                placeholder={t("captions.hookPlaceholder")}
-                value={doc.hookTitle ?? ""}
-                onChange={(e) => {
-                  const hookTitle = e.target.value;
-                  update((d) => ({ ...d, hookTitle }), "hook-title");
-                }}
-              />
             </Section>
             <Section
               title={
@@ -700,7 +1300,17 @@ export function Inspector({
               </Button>
             </Section>
           </TabsContent>
+          <TabsContent value="overlay" className="space-y-6 p-4">
+            <OverlayTextControl asset={asset} doc={doc} update={update} />
+          </TabsContent>
           <TabsContent value="framing" className="space-y-6 p-4">
+            <StreamLayoutControl
+              endpoint={endpoint}
+              asset={asset}
+              doc={doc}
+              update={update}
+              onUpdated={onFxAnalysisReady}
+            />
             <Section
               title={t("framing.title")}
               description={t("framing.description")}
@@ -710,43 +1320,79 @@ export function Inspector({
                 <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => update(current => ({ ...current, framing: { ...current.framing, aspect: "original", fit: "contain", zoom: 1, x: .5, y: .5 } }))}>{t("framing.useLandscape")}</Button>
               </AlertDescription></Alert>}
               <Field label={t("framing.aspect")}>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  aria-label={t("framing.aspect")}
-                  className="w-full"
-                  value={doc.framing.aspect}
-                  onValueChange={(aspect) =>
-                    aspect &&
-                    update((d) => ({
-                      ...d,
-                      framing: {
-                        ...d.framing,
-                        aspect: aspect as EditDocument["framing"]["aspect"],
-                      },
-                    }))
-                  }
-                >
-                  {(
-                    [
-                      ["vertical", "9:16"],
-                      ["square", "1:1"],
-                      ["original", t("framing.sourceRatio")],
-                    ] as const
-                  ).map(([value, ratio]) => (
-                    <ToggleGroupItem
-                      key={value}
-                      value={value}
-                      aria-label={t(`framing.aspects.${value}`)}
-                      className="h-auto flex-1 flex-col gap-0.5 py-2"
-                    >
-                      <span className="text-sm font-semibold">{ratio}</span>
-                      <span className="text-[11px] font-normal text-muted-foreground">
-                        {t(`framing.aspects.${value}`)}
-                      </span>
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+                {(() => {
+                  const isTwitchFormat =
+                    doc.framing.streamFormat === "gaming_split" ||
+                    doc.framing.streamFormat === "gaming_circle" ||
+                    doc.framing.streamFormat === "gaming_square" ||
+                    doc.framing.streamFormat === "vertical_split";
+                  return (
+                    <div className="space-y-1.5">
+                      <ToggleGroup
+                        type="single"
+                        variant="outline"
+                        aria-label={t("framing.aspect")}
+                        className="grid w-full grid-cols-5"
+                        value={doc.framing.aspect}
+                        onValueChange={(aspect) => {
+                          if (!aspect || isTwitchFormat) return;
+                          update((d) => {
+                            const nextFraming: EditDocument["framing"] = {
+                              ...d.framing,
+                              aspect: aspect as EditDocument["framing"]["aspect"],
+                            };
+                            const nextOverlay = d.overlayText
+                              ? {
+                                  ...d.overlayText,
+                                  y: defaultOverlayY(
+                                    nextFraming,
+                                    asset.width,
+                                    asset.height,
+                                  ),
+                                }
+                              : undefined;
+                            return {
+                              ...d,
+                              framing: nextFraming,
+                              ...(nextOverlay ? { overlayText: nextOverlay } : {}),
+                            };
+                          });
+                        }}
+                      >
+                        {(
+                          [
+                            ["vertical", "9:16"],
+                            ["portrait", "4:5"],
+                            ["square", "1:1"],
+                            ["landscape", "16:9"],
+                            ["original", t("framing.sourceRatio")],
+                          ] as const
+                        ).map(([value, ratio]) => (
+                          <ToggleGroupItem
+                            key={value}
+                            value={value}
+                            disabled={isTwitchFormat && value !== "vertical"}
+                            aria-label={
+                              value === "portrait"
+                                ? "4:5 Portrait"
+                                : value === "landscape"
+                                  ? "16:9 Landscape"
+                                  : t(`framing.aspects.${value}`)
+                            }
+                            className="h-auto flex-col gap-0.5 px-1 py-2"
+                          >
+                            <span className="text-xs font-semibold">{ratio}</span>
+                          </ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                      {isTwitchFormat && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Twitch stream formats stay in 9:16 vertical.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </Field>
               <Field label={t("framing.fit")}>
                 <ToggleGroup

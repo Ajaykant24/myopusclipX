@@ -108,7 +108,6 @@ export const FEATURE_TOURS: readonly FeatureTour[] = [
       { path: "/list", target: "library-content", message: "libraryClips", side: "top" },
       { path: "/settings/social", requires: "nav-social", target: "social-connect", message: "social", side: "bottom" },
       { path: "/analytics", requires: "nav-analytics", target: "analytics-header", message: "analytics", side: "bottom" },
-      { path: "/settings/api-keys", target: "assistant-connect", message: "agents", side: "bottom" },
       { path: "/settings", target: "settings-captions", message: "captions", side: "bottom" },
       { path: "/settings", requires: "usage", target: "settings-plan", message: "plan", side: "top" },
       { path: "/", target: "composer-source", message: "finish", side: "bottom" },

@@ -28,6 +28,11 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  experimental: {
+    // With a middleware present, Next buffers every proxied request body and cuts it at 10 MB by default,
+    // which broke video uploads through /reclipper-api with a 500. Allow full-size source videos.
+    middlewareClientMaxBodySize: "4gb",
+  },
   async rewrites() {
     return [
       {
@@ -37,6 +42,14 @@ const nextConfig: NextConfig = {
       {
         source: "/api/events",
         destination: "https://datafa.st/api/events",
+      },
+      {
+        source: "/reclipper-app/:path*",
+        destination: "http://localhost:5173/reclipper-app/:path*",
+      },
+      {
+        source: "/reclipper-api/:path*",
+        destination: "http://localhost:4001/:path*",
       },
       ...posthogRewrites,
     ];

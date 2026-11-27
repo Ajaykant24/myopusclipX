@@ -1,0 +1,26 @@
+{
+ "version": 1,
+ "clip": {
+  "duration": 22,
+  "fps": 30,
+  "format": "9:16"
+ },
+ "preset": "hype",
+ "intensity": 0.8,
+ "seed": 21,
+ "mood": "hype",
+ "source": "rules",
+ "music": {
+  "track_id": "hype_02",
+  "start": 0,
+  "gain_db": -10,
+  "duck": true,
+  "fade_in": 0.3,
+  "fade_out": 1
+ },
+ "sfx": [],
+ "stickers": [],
+ "zooms": [],
+ "shakes": [],
+ "flashes": []
+}

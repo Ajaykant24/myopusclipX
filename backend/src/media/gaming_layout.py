@@ -167,7 +167,8 @@ CAM_DECORATION_REACH = 0.045   # of the width: how far above or below the camera
 FACECAM_INSET = 4              # proc pixels trimmed from each side: drawn camera frames are a few pixels thick
 
 # --- Layout --------------------------------------------------------------------
-FACECAM_PANEL_MIN, FACECAM_PANEL_MAX = 520, 680
+# Streamer facecam panel stays at 30% of the 1080x1920 vertical canvas (576px).
+FACECAM_PANEL_MIN, FACECAM_PANEL_MAX = 576, 576
 GAMEPLAY_ONLY_HEIGHT = 1920    # the gameplay panel when there is no facecam
 HUD_VISIBLE_IN_CROP = 0.9      # a HUD element this much inside the crop needs no cut-out
 HUD_VISIBLE_CENTERED = 0.5     # ... for a bar centred on the screen: its middle is what matters
@@ -542,6 +543,32 @@ def find_facecam_rect(evidence: FrameEvidence, face: Box, patient: bool = False)
     vertical = cv2.dilate(((evidence.persist_v >= persistence) | step_v).astype(np.uint8), np.ones((1, 3), np.uint8))
     horizontal = cv2.dilate(((evidence.persist_h >= persistence) | step_h).astype(np.uint8), np.ones((3, 1), np.uint8))
 
+    # Detect blank pillarbox/letterbox margins (e.g. 16:9 stream inside a wider canvas)
+    col_change = evidence.change.mean(axis=0)
+    row_change = evidence.change.mean(axis=1)
+    active_cols = np.flatnonzero(col_change > 0.004)
+    active_rows = np.flatnonzero(row_change > 0.004)
+    ax0 = (
+        int(active_cols[0])
+        if active_cols.size and 2 < int(active_cols[0]) <= int(w * 0.22) and float(evidence.persist[:, : int(active_cols[0])].mean()) < 0.02
+        else 0
+    )
+    ax1 = (
+        int(active_cols[-1])
+        if active_cols.size and int(w * 0.78) <= int(active_cols[-1]) < w - 3 and float(evidence.persist[:, int(active_cols[-1]) + 1 :].mean()) < 0.02
+        else w - 1
+    )
+    ay0 = (
+        int(active_rows[0])
+        if active_rows.size and 2 < int(active_rows[0]) <= int(h * 0.22) and float(evidence.persist[: int(active_rows[0]), :].mean()) < 0.02
+        else 0
+    )
+    ay1 = (
+        int(active_rows[-1])
+        if active_rows.size and int(h * 0.78) <= int(active_rows[-1]) < h - 3 and float(evidence.persist[int(active_rows[-1]) + 1 :, :].mean()) < 0.02
+        else h - 1
+    )
+
     y0, y1 = max(0, int(fy)), min(h, int(fy + fh) + 1)
     x0, x1 = max(0, int(fx)), min(w, int(fx + fw) + 1)
     if y1 - y0 < 4 or x1 - x0 < 4:
@@ -553,18 +580,18 @@ def find_facecam_rect(evidence: FrameEvidence, face: Box, patient: bool = False)
     # A neon sign or a shelf behind the streamer draws lines too; the patient look keeps more of them.
     keep = 14 if patient else 6
     lefts = _line_candidates(col_profile, int(cx - reach_x), int(fx - fw * 0.1),
-                             0 if cx - reach_x <= 0 else None, fx, keep, patient)
+                             ax0 if cx - reach_x <= ax0 else None, fx, keep, patient)
     rights = _line_candidates(col_profile, int(fx + fw * 1.1), int(cx + reach_x),
-                              w - 1 if cx + reach_x >= w - 1 else None, fx + fw, keep, patient)
+                              ax1 if cx + reach_x >= ax1 else None, fx + fw, keep, patient)
     tops = _line_candidates(row_profile, int(cy - reach_y), int(fy - fh * 0.1),
-                            0 if cy - reach_y <= 0 else None, fy, keep, patient)
+                            ay0 if cy - reach_y <= ay0 else None, fy, keep, patient)
     bottoms = _line_candidates(row_profile, int(fy + fh * 1.1), int(cy + reach_y),
-                               h - 1 if cy + reach_y >= h - 1 else None, fy + fh, keep, patient)
+                               ay1 if cy + reach_y >= ay1 else None, fy + fh, keep, patient)
 
     def side(mask: np.ndarray, at: int, a: int, b: int, is_column: bool) -> float:
-        limit = (w if is_column else h) - 1
-        if at <= 0 or at >= limit:
-            return 1.0  # the frame edge is a border
+        lo_edge, hi_edge = (ax0, ax1) if is_column else (ay0, ay1)
+        if at <= lo_edge or at >= hi_edge:
+            return 1.0  # the frame (or pillarbox/letterbox) edge is a border
         line = mask[a:b, at] if is_column else mask[at, a:b]
         return float(line.mean()) if line.size else 0.0
 
@@ -1768,10 +1795,202 @@ def _minus(ranges: Sequence[Tuple[float, float]], holes: Sequence[Tuple[float, f
     return out
 
 
-def _compose(profile: GamingProfile, tag: str, out: str) -> Dict[str, Any]:
+GAMING_CAM_STYLES = ("split", "circle", "square")
+FACECAM_PRESETS = ("auto", "top_left", "top_right", "bottom_left", "bottom_right")
+PIP_SIZE = 280
+PIP_MARGIN_X = 40
+PIP_TOP_Y = 72
+PIP_BORDER = 4
+PIP_MAX_Y = 0.42                 # a PiP pushed down by the HUD stays in the top part of the frame (canvas share)
+PIP_TITLE_GAP = 24               # px between the PiP and the hook title under it
+# A webcam without a drawn border, synthesized around a steady face (16:9, the usual OBS webcam source).
+CORNER_CAM_FACE_WIDTHS = 3.6     # camera width in face widths (head and shoulders with some room)
+CORNER_CAM_MIN_W, CORNER_CAM_MAX_W = 0.20, 0.36   # share of the screen width
+CORNER_CAM_DEFAULT_W = 0.28      # the guess when the chosen corner shows no steady face
+CORNER_CAM_EDGE_SNAP = 0.04      # a box this close to the screen edge is flush with it (cameras sit in corners)
+CORNER_FACE_MIN_PRESENCE = 0.4
+
+
+def _in_quadrant(cx: float, cy: float, width: int, height: int, preset: str) -> bool:
+    right = preset.endswith("_right")
+    bottom = preset.startswith("bottom_")
+    return (cx >= width / 2) == right and (cy >= height / 2) == bottom
+
+
+def _corner_of(cx: float, cy: float, width: int, height: int) -> Optional[str]:
+    """``top_left`` ... for a point clearly in a corner region of the screen, else None."""
+    if width * 0.35 <= cx <= width * 0.65 or height * 0.38 <= cy <= height * 0.62:
+        return None
+    return f"{'bottom' if cy > height / 2 else 'top'}_{'right' if cx > width / 2 else 'left'}"
+
+
+def _camera_around_face(face: Box, width: int, height: int, corner: Optional[str] = None) -> Rect:
+    """A 16:9 webcam box around a steady face, flush with the screen edges it nearly touches.
+
+    Streamers put the webcam source in a corner, flush with the canvas: when the box built around the face ends
+    within ``CORNER_CAM_EDGE_SNAP`` of an edge, it is moved onto that edge so the panel shows no strip of game.
+    """
+    bx, by, bw, bh = face
+    fcx, fcy = bx + bw / 2, by + bh / 2
+    # Wide enough for head and shoulders, and tall enough (2.2 face heights) that the chin never meets the
+    # bottom edge; 16:9 like the webcam source itself.
+    wanted = max(bw * CORNER_CAM_FACE_WIDTHS, bh * 2.2 * 16 / 9)
+    cam_w = round_to_even(min(int(width * CORNER_CAM_MAX_W), max(int(width * CORNER_CAM_MIN_W), int(round(wanted)))))
+    cam_h = round_to_even(min(height, max(48, int(round(cam_w * 9 / 16)))))
+    x = fcx - cam_w / 2
+    y = fcy - cam_h * 0.42
+    snap_x, snap_y = width * CORNER_CAM_EDGE_SNAP, height * CORNER_CAM_EDGE_SNAP
+    if corner is not None:
+        # The user said which corner: the box is flush with it whenever the face leaves room for that.
+        x = width - cam_w if corner.endswith("_right") and fcx + bw / 2 >= width - cam_w else x
+        x = 0 if corner.endswith("_left") and fcx - bw / 2 <= cam_w else x
+        y = height - cam_h if corner.startswith("bottom_") and fcy + bh / 2 >= height - cam_h else y
+        y = 0 if corner.startswith("top_") and fcy - bh / 2 <= cam_h else y
+    if x < snap_x:
+        x = 0
+    elif x + cam_w > width - snap_x:
+        x = width - cam_w
+    if y < snap_y:
+        y = 0
+    elif y + cam_h > height - snap_y:
+        y = height - cam_h
+    return Rect(clamp_even(int(round(x)), 0, width - cam_w), clamp_even(int(round(y)), 0, height - cam_h),
+                cam_w, cam_h)
+
+
+def _corner_facecam_rect(
+    preset: str,
+    width: int,
+    height: int,
+    detected: Optional[Rect] = None,
+    tracks: Sequence["FaceTrack"] = (),
+) -> Tuple[Rect, Optional[Box]]:
+    """The webcam in the corner the user picked in the studio: (camera rectangle, face or None).
+
+    In order of accuracy: the camera rectangle the analysis found, when it sits in that corner (its drawn
+    border, to the pixel); a box around the steadiest face in that quarter of the screen; a 16:9 box flush with
+    the corner, ``CORNER_CAM_DEFAULT_W`` of the width.
+    """
+    if detected is not None and _in_quadrant(detected.x + detected.w / 2, detected.y + detected.h / 2,
+                                             width, height, preset):
+        inside = [t for t in tracks if detected.x <= t.box[0] + t.box[2] / 2 <= detected.x2
+                  and detected.y <= t.box[1] + t.box[3] / 2 <= detected.y2]
+        return detected, (inside[0].box if inside else None)
+    in_corner = [t for t in tracks if t.presence >= CORNER_FACE_MIN_PRESENCE
+                 and _in_quadrant(t.box[0] + t.box[2] / 2, t.box[1] + t.box[3] / 2, width, height, preset)]
+    if in_corner:
+        best = max(in_corner, key=lambda t: t.presence)
+        return _camera_around_face(best.box, width, height, corner=preset), best.box
+    cam_w = round_to_even(max(64, int(round(width * CORNER_CAM_DEFAULT_W))))
+    cam_h = round_to_even(max(48, int(round(cam_w * 9 / 16))))
+    x = clamp_even(width - cam_w if preset.endswith("_right") else 0, 0, width - cam_w)
+    y = clamp_even(height - cam_h if preset.startswith("bottom_") else 0, 0, height - cam_h)
+    return Rect(x, y, cam_w, cam_h), None
+
+
+def _fallback_corner_facecam(
+    candidates: Sequence["FaceTrack"], width: int, height: int
+) -> Optional[Tuple[Rect, Box]]:
+    """Synthesize a 16:9 webcam box around the steadiest corner face when no hard border is drawn."""
+    for candidate in sorted(candidates, key=lambda t: -t.presence):
+        bx, by, bw, bh = candidate.box
+        corner = _corner_of(bx + bw / 2, by + bh / 2, width, height)
+        if corner is None:
+            continue
+        return _camera_around_face(candidate.box, width, height, corner=corner), candidate.box
+    return None
+
+
+def _source_face_tracks(path: Path, width: int, height: int, duration: float) -> List["FaceTrack"]:
+    """Steady face tracks of the clip in source pixels (the analysis reads smaller frames)."""
+    times, frames = sample_clip_frames(path, width, height, duration)
+    if len(frames) < 2:
+        return []
+    fh, fw = frames.shape[1], frames.shape[2]
+    sx, sy = width / fw, height / fh
+    return [
+        FaceTrack(box=(t.box[0] * sx, t.box[1] * sy, t.box[2] * sx, t.box[3] * sy), samples=t.samples,
+                  presence=t.presence)
+        for t in fixed_face_tracks(detect_faces(frames), fw, fh)
+    ]
+
+
+def _square_facecam_crop(facecam: Rect, face: Optional[Box]) -> Rect:
+    """Square crop around the streamer's face inside ``facecam`` for circle/square PiP overlays.
+
+    Head and shoulders: about 2.6 face heights when the face is known (a whole 16:9 camera height makes a small
+    face tiny in a 280 px circle), never smaller than 1.6 face widths and never larger than the camera.
+    """
+    full = max(2, min(facecam.w, facecam.h))
+    if face is not None:
+        side = min(full, max(int(face[2] * 1.6), int(face[3] * 2.6)))
+        fcx, fcy = face[0] + face[2] / 2, face[1] + face[3] / 2
+    else:
+        side = full
+        fcx, fcy = facecam.x + facecam.w / 2, facecam.y + facecam.h * 0.42
+    side = round_to_even(max(2, side))
+    x = clamp_even(int(round(fcx - side / 2)), facecam.x, max(facecam.x, facecam.x2 - side))
+    y = clamp_even(int(round(fcy - side * 0.42)), facecam.y, max(facecam.y, facecam.y2 - side))
+    return Rect(x, y, side, side)
+
+
+def _choose_pip_position(
+    facecam: Rect, width: int, pip_size: int, occupied: Sequence[Tuple[float, float, float, float]]
+) -> Tuple[int, int]:
+    """Top-left or top-right corner for the PiP, on the side the camera came from unless the HUD is there.
+
+    When both top corners are taken by HUD cut-outs, the PiP slides down below them (at most to
+    ``PIP_MAX_Y``) instead of covering the minimap or the score.
+    """
+    xs = [PIP_MARGIN_X, CANVAS_W - PIP_MARGIN_X - pip_size]
+    if (facecam.x + facecam.w / 2) >= (width / 2):
+        xs.reverse()
+    lowest = int(CANVAS_H * PIP_MAX_Y) - pip_size
+
+    def cost(x: int, y: int) -> float:
+        return sum(_overlap((x, y, pip_size, pip_size), box) for box in occupied)
+
+    options: List[Tuple[int, int]] = []
+    for x in xs:
+        ys = [PIP_TOP_Y] + sorted(int(b[1] + b[3]) + 16 for b in occupied
+                                  if _overlap((x, 0, pip_size, CANVAS_H), b) > 0)
+        options += [(x, y) for y in ys if PIP_TOP_Y <= y <= lowest]
+    free = [pos for pos in options if cost(*pos) == 0]
+    if free:
+        # Highest free spot; the source side wins a tie.
+        return min(free, key=lambda pos: (pos[1], options.index(pos)))
+    return min(options, key=lambda pos: (cost(*pos), options.index(pos)))
+
+
+def _circle_pip_filter(src: str, cam: Rect, out: str) -> str:
+    """Round webcam with a thin white ring and a soft edge, in one ``geq`` pass.
+
+    Plane-relative maths (``W``/``H`` are each plane's own size) keep the ring and the mask aligned on the
+    half-size chroma planes too.
+    """
+    ring = PIP_BORDER / PIP_SIZE        # ring width as a share of the diameter
+    # In geq, X/Y and W/H are all in the plane being drawn (W/H are already halved on the chroma planes).
+    d = "hypot(X-W/2+0.5,Y-H/2+0.5)/W"   # distance from the centre, in diameters
+    inner = 0.5 - ring
+    return (
+        f"{src}crop={cam.w}:{cam.h}:{cam.x}:{cam.y},"
+        f"scale={PIP_SIZE}:{PIP_SIZE}:flags=lanczos,{UPSCALE_SHARPEN_FILTER},setsar=1,format=yuva420p,"
+        f"geq=lum='if(gt({d},{inner:.4f}),235,p(X,Y))':cb='if(gt({d},{inner:.4f}),128,p(X,Y))':"
+        f"cr='if(gt({d},{inner:.4f}),128,p(X,Y))':"
+        f"a='255*clip((0.5-{d})*W,0,1)'{out}"
+    )
+
+
+def _compose(profile: GamingProfile, tag: str, out: str, cam_style: str = "split") -> Dict[str, Any]:
     """One camera's layout as filter lines reading ``[<tag>_*]`` copies of the source and ending in ``out``."""
     width, height = profile.width, profile.height
-    if profile.facecam is not None:
+    style = cam_style if cam_style in GAMING_CAM_STYLES else "split"
+    is_pip = style in ("circle", "square")
+    if profile.facecam is not None and is_pip:
+        cam = _square_facecam_crop(profile.facecam, profile.face)
+        cam_h = 0
+        panel_y, panel_h = 0, CANVAS_H
+    elif profile.facecam is not None:
         cam, cam_h = facecam_crop(profile.facecam, profile.face)
         panel_y, panel_h = cam_h, CANVAS_H - cam_h
     else:
@@ -1794,6 +2013,10 @@ def _compose(profile: GamingProfile, tag: str, out: str) -> Dict[str, Any]:
             # the centred picture, whole or as it was.
             crop = gameplay_crop(width, height, panel_h, None)
     cutouts, occupied = place_hud(profile.hud, crop, width, panel_y, panel_h)
+    pip_pos: Optional[Tuple[int, int]] = None
+    if cam and is_pip and profile.facecam is not None:
+        # Placed before the title rule below: the hook title goes under the PiP, not across the face.
+        pip_pos = _choose_pip_position(profile.facecam, width, PIP_SIZE, occupied)
 
     inputs = [f"{tag}_game"] + ([f"{tag}_cam"] if cam else []) + [f"{tag}_h{i}" for i in range(len(cutouts))]
     sharpen = f",{UPSCALE_SHARPEN_FILTER}" if crop.w < CANVAS_W else ""
@@ -1813,7 +2036,10 @@ def _compose(profile: GamingProfile, tag: str, out: str) -> Dict[str, Any]:
             f"[{tag}_game]crop={crop.w}:{crop.h}:{crop.x}:{crop.y},"
             f"scale={CANVAS_W}:{panel_h}:flags=lanczos{sharpen},setsar=1[{tag}_p0]"
         ]
-    title_top = cam_h if cam else HOOK_TITLE_TOP * CANVAS_H
+    if pip_pos is not None:
+        title_top = pip_pos[1] + PIP_SIZE + PIP_TITLE_GAP
+    else:
+        title_top = cam_h if cam else HOOK_TITLE_TOP * CANVAS_H
     title_bottom = title_top + HOOK_TITLE_REACH * CANVAS_H
     for i, item in enumerate(cutouts):
         r: Rect = item["source"]
@@ -1853,19 +2079,36 @@ def _compose(profile: GamingProfile, tag: str, out: str) -> Dict[str, Any]:
             ]
             panel = f"[{tag}_ps]"
             occupied = list(occupied) + [(x, top, out_w, out_h)]
-    if cam:
+    facecam_panel = None
+    if cam and pip_pos is not None:
+        pip_x, pip_y = pip_pos
+        if style == "circle":
+            lines.append(_circle_pip_filter(f"[{tag}_cam]", cam, f"[{tag}_pip]"))
+        else:
+            inner = PIP_SIZE - 2 * PIP_BORDER
+            lines.append(
+                f"[{tag}_cam]crop={cam.w}:{cam.h}:{cam.x}:{cam.y},"
+                f"scale={inner}:{inner}:flags=lanczos,{UPSCALE_SHARPEN_FILTER},setsar=1,"
+                f"pad={PIP_SIZE}:{PIP_SIZE}:{PIP_BORDER}:{PIP_BORDER}:white@0.85[{tag}_pip]"
+            )
+        lines.append(f"{panel}[{tag}_pip]overlay={pip_x}:{pip_y}{out}")
+        occupied = list(occupied) + [(pip_x, pip_y, PIP_SIZE, PIP_SIZE)]
+        facecam_panel = [pip_x, pip_y, PIP_SIZE, PIP_SIZE]
+    elif cam:
         lines.append(
             f"[{tag}_cam]crop={cam.w}:{cam.h}:{cam.x}:{cam.y},"
             f"scale={CANVAS_W}:{cam_h}:flags=lanczos,{UPSCALE_SHARPEN_FILTER},setsar=1[{tag}_top]"
         )
         lines.append(f"[{tag}_top]{panel}vstack=inputs=2{out}")
+        facecam_panel = [0, 0, CANVAS_W, cam_h]
     elif panel_h == CANVAS_H:
         lines.append(f"{panel}null{out}")
     else:
         lines.append(f"{panel}pad={CANVAS_W}:{CANVAS_H}:0:{panel_y}:black{out}")
     report = {
         "facecam": cam.as_list() if cam else None,
-        "facecam_panel": [0, 0, CANVAS_W, cam_h] if cam else None,
+        "facecam_panel": facecam_panel,
+        "cam_style": style,
         "gameplay": crop.as_list(),
         "gameplay_panel": [0, panel_y, CANVAS_W, panel_h],
         "hud": [{"source": item["source"].as_list(), "at": [item["x"], item["y"], item["w"], item["h"]],
@@ -1873,8 +2116,14 @@ def _compose(profile: GamingProfile, tag: str, out: str) -> Dict[str, Any]:
                 for item in cutouts],
         "crosshair": profile.crosshair,
     }
+    # Hook title centre (canvas px): on the seam under a camera panel, just under a PiP, else its usual place.
+    hook_y: Optional[float] = None
+    if pip_pos is not None:
+        hook_y = title_top + HOOK_TITLE_REACH * CANVAS_H / 2
+    elif cam_h:
+        hook_y = float(cam_h)
     return {"inputs": inputs, "lines": lines, "report": report, "occupied": occupied,
-            "cam_h": cam_h, "panel_y": panel_y, "panel_h": panel_h}
+            "cam_h": cam_h, "panel_y": panel_y, "panel_h": panel_h, "hook_y": hook_y}
 
 
 def still_crop(
@@ -1926,17 +2175,17 @@ def _cover_lines(width: int, height: int) -> List[str]:
     ]
 
 
-def build_gaming_layout(profile: GamingProfile, duration: float) -> Dict[str, Any]:
+def build_gaming_layout(profile: GamingProfile, duration: float, cam_style: str = "split") -> Dict[str, Any]:
     """The filter graph and report for a clip classified as gameplay.
 
     One self-contained ``filter_complex`` ending in ``[vout]`` (1080x1920): the
-    camera panel, the gameplay crop with HUD cut-outs overlaid, and, for spans
+    camera panel (stacked split or circle/square PiP), the gameplay crop with HUD cut-outs overlaid, and, for spans
     where the stream shows something else, a full-height crop of the middle of the frame.
     """
     fallbacks = [(a, b) for a, b in profile.fallback_ranges if b > a]
     # The last span runs to the final frame even when the stream is a little longer than probed.
     fallbacks = [(a, 1e6 if b >= duration - 0.05 else b) for a, b in fallbacks]
-    part = _compose(profile, "gm", "[gm_out]" if fallbacks else "[vout]")
+    part = _compose(profile, "gm", "[gm_out]" if fallbacks else "[vout]", cam_style=cam_style)
 
     labels = part["inputs"] + (["gm_bg", "gm_fit"] if fallbacks else [])
     graph = [f"[0:v]split={len(labels)}" + "".join(f"[{name}]" for name in labels)] + part["lines"]
@@ -1955,7 +2204,7 @@ def build_gaming_layout(profile: GamingProfile, duration: float) -> Dict[str, An
         "mode": "complex",
         "caption_y": choose_caption_y(part["occupied"], part["panel_y"], part["panel_h"]),
         # The hook title sits on the seam under the camera; without a camera it keeps its usual place.
-        "hook_center_y": (part["cam_h"] / CANVAS_H) if part["cam_h"] else None,
+        "hook_center_y": (part["hook_y"] / CANVAS_H) if part["hook_y"] else None,
         "gaming": report,
     }
 
@@ -2003,7 +2252,7 @@ def build_split_layout(profile: GamingProfile, duration: float) -> Dict[str, Any
     }
 
 
-def build_camera_layouts(profiles: Sequence[GamingProfile], duration: float) -> Dict[str, Any]:
+def build_camera_layouts(profiles: Sequence[GamingProfile], duration: float, cam_style: str = "split") -> Dict[str, Any]:
     """The filter graph for a clip in which several cameras take turns (``profile.active`` says when).
 
     The full-frame crop is the base; each camera's layout is laid over it for the seconds that camera is on
@@ -2014,7 +2263,7 @@ def build_camera_layouts(profiles: Sequence[GamingProfile], duration: float) -> 
     for n, profile in enumerate(profiles):
         shown = _minus(profile.active, profile.fallback_ranges)
         if shown:
-            parts.append((profile, shown, _compose(profile, f"g{n}", f"[g{n}_out]"), f"[g{n}_out]"))
+            parts.append((profile, shown, _compose(profile, f"g{n}", f"[g{n}_out]", cam_style=cam_style), f"[g{n}_out]"))
     labels = [name for _, _, part, _ in parts for name in part["inputs"]] + ["gm_fit"]
     graph = [f"[0:v]split={len(labels)}" + "".join(f"[{name}]" for name in labels)]
     for _, _, part, _ in parts:
@@ -2060,30 +2309,91 @@ def build_camera_layouts(profiles: Sequence[GamingProfile], duration: float) -> 
         "video_filter": ";".join(graph),
         "mode": "complex",
         "caption_y": best,
-        "hook_center_y": (lead["cam_h"] / CANVAS_H) if lead["cam_h"] else None,
+        "hook_center_y": (lead["hook_y"] / CANVAS_H) if lead["hook_y"] else None,
         "gaming": report,
     }
 
 
-def choose_gaming_layout(path: Path, width: int, height: int, duration: float) -> Optional[Dict[str, Any]]:
+def choose_gaming_layout(
+    path: Path,
+    width: int,
+    height: int,
+    duration: float,
+    cam_style: Optional[str] = None,
+    facecam_preset: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """The gaming layout for this clip, or None to keep the regular layouts.
 
-    None when the switch is off, the clip is not gameplay, or anything fails.
+    None when the switch is off (and no explicit ``cam_style`` was requested),
+    the clip is not gameplay, or anything fails.
     """
-    if gaming_layout_mode() != "auto":
+    explicit_style = cam_style if cam_style in GAMING_CAM_STYLES else None
+    preset = facecam_preset if facecam_preset in FACECAM_PRESETS else "auto"
+    if explicit_style is None and preset == "auto" and gaming_layout_mode() != "auto":
         return None
+    style = explicit_style or "split"
     try:
         profiles = analyze_gaming_clip(path, width, height, duration)
         for profile in profiles:
             logger.info("Gaming analysis: %s", profile.summary())
-        profiles = [profile for profile in profiles if profile.is_gaming]
-        if not profiles:
+        if preset != "auto":
+            base = profiles[0] if profiles else None
+            detected = base.facecam if base is not None else None
+            tracks: List[FaceTrack] = []
+            if detected is None or not _in_quadrant(detected.x + detected.w / 2, detected.y + detected.h / 2,
+                                                    width, height, preset):
+                tracks = _source_face_tracks(path, width, height, duration)
+            corner, face = _corner_facecam_rect(preset, width, height, detected, tracks)
+            if face is None and base is not None and base.facecam == corner:
+                face = base.face
+            gaming_base = base is not None and base.is_gaming
+            manual = GamingProfile(
+                is_gaming=True,
+                reason="manual_corner",
+                width=width,
+                height=height,
+                facecam=corner,
+                face=face,
+                # HUD cut-outs inside the chosen camera are the camera, not the game.
+                hud=[r for r in base.hud if not (corner.x <= r.x + r.w / 2 <= corner.x2
+                                                 and corner.y <= r.y + r.h / 2 <= corner.y2)]
+                if gaming_base else [],
+                crosshair=base.crosshair if gaming_base else False,
+                fallback_ranges=list(base.fallback_ranges) if gaming_base and base.facecam == corner else [],
+            )
+            logger.info("Gaming manual corner %s: camera %s face %s", preset, corner.as_list(), face)
+            return build_gaming_layout(manual, duration, cam_style=style)
+        matching = [
+            profile for profile in profiles
+            if profile.is_gaming or (explicit_style is not None and profile.facecam is not None)
+        ]
+        if not matching and explicit_style is not None:
+            # Borderless / keyed / dark-background webcams: a steady face in a corner of the source clip.
+            fb = _fallback_corner_facecam(
+                [t for t in _source_face_tracks(path, width, height, duration)
+                 if t.presence >= CORNER_FACE_MIN_PRESENCE],
+                width, height,
+            )
+            if fb is not None:
+                rect, fbox = fb
+                logger.info("Gaming corner-face fallback: camera %s", rect.as_list())
+                matching = [GamingProfile(
+                    is_gaming=True,
+                    reason="corner_face_fallback",
+                    width=width,
+                    height=height,
+                    facecam=rect,
+                    face=fbox,
+                    hud=[r for r in (profiles[0].hud if profiles else [])
+                         if not (rect.x <= r.x + r.w / 2 <= rect.x2 and rect.y <= r.y + r.h / 2 <= rect.y2)],
+                )]
+        if not matching:
             return None
-        if profiles[0].split_ranges:
-            return build_split_layout(profiles[0], duration)
-        if len(profiles) == 1 and not profiles[0].active:
-            return build_gaming_layout(profiles[0], duration)
-        return build_camera_layouts(profiles, duration)
+        if matching[0].split_ranges and explicit_style is None:
+            return build_split_layout(matching[0], duration)
+        if len(matching) == 1 and not matching[0].active:
+            return build_gaming_layout(matching[0], duration, cam_style=style)
+        return build_camera_layouts(matching, duration, cam_style=style)
     except Exception as exc:  # noqa: BLE001 - detection never breaks a render
         logger.warning("Gaming layout failed (%s); using the regular layout", exc)
         return None

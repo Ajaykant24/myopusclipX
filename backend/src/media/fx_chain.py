@@ -24,7 +24,7 @@ removed before returning (no shared disk, §0.4.2). Labels the chain adds are pr
 from __future__ import annotations
 
 import collections
-import fcntl
+from .. import fcntl_compat as fcntl
 import json
 import logging
 import math
